@@ -105,7 +105,7 @@ def upload_dataset() -> str:
             version=dataset_version,
             file_path=str(dataset_path),
         ).id
-        print(f"\n✓ Dataset uploaded successfully")
+        print(f"\n[OK] Dataset uploaded successfully")
 
     except Exception as upload_error:
         # If this version was already uploaded in a previous run, reuse it.
@@ -115,7 +115,7 @@ def upload_dataset() -> str:
             print(f"  Retrieving existing dataset ID...")
             dataset_obj = project_client.datasets.get(name=dataset_name, version=dataset_version)
             data_id = dataset_obj.id
-            print(f"  ✓ Using existing dataset")
+            print(f"  [OK] Using existing dataset")
         else:
             # Any other upload error is unexpected — re-raise so main() catches it
             raise
@@ -201,7 +201,7 @@ def create_evaluation_definition():
         testing_criteria=testing_criteria,
     )
 
-    print(f"\n✓ Evaluation definition created")
+    print(f"\n[OK] Evaluation definition created")
     print(f"  Evaluation ID: {eval_object.id}")
     return eval_object
 
@@ -231,7 +231,7 @@ def run_evaluation(eval_object, data_id):
         ),
     )
 
-    print(f"\n✓ Evaluation run started")
+    print(f"\n[OK] Evaluation run started")
     print(f"  Run ID: {eval_run.id}")
     print(f"  Status: {eval_run.status}")
     print(f"\nThis may take 15-60+ minutes for 89 items depending on capacity and quota...")
@@ -261,7 +261,7 @@ def poll_for_results(eval_object, eval_run):
         elapsed = int(time.time() - start_time)
 
         if run.status == "completed":
-            print(f"\n\n✓ Evaluation completed in {elapsed} seconds")
+            print(f"\n\n[OK] Evaluation completed in {elapsed} seconds")
             break
         elif run.status == "failed":
             # Raise so main() catches it, writes RESULTS_FILE, then exits
@@ -319,7 +319,7 @@ def retrieve_and_display_results(eval_object, run):
     ]
 
     if errored_items:
-        print(f"\n  ⚠ {len(errored_items)} item(s) errored during evaluation.")
+        print(f"\n  WARNING: {len(errored_items)} item(s) errored during evaluation.")
         print(f"    First error: {getattr(errored_items[0], 'error', 'details unavailable')}")
         print(f"    Open Azure AI Foundry portal > Evaluations to inspect all failed items.")
 
@@ -381,7 +381,7 @@ def retrieve_and_display_results(eval_object, run):
     if not any_scores:
         # Scores missing — the evaluation may have completed but returned no
         # evaluator_outputs. Open the Report URL above to inspect in the portal.
-        lines.append("  No scores returned — open Azure AI Foundry portal > Evaluations for details.")
+        lines.append("  No scores returned - open Azure AI Foundry portal > Evaluations for details.")
         pass_lines.append("  No scores returned.")
 
     lines.extend(pass_lines)

@@ -123,18 +123,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources fr
     azd env get-values | Out-File .env -Encoding utf8
     ```
 
-    > ⚠️ **Important – File Encoding**
-    >
-    > `Out-File -Encoding utf8` is used instead of `> .env` because the redirect writes **UTF-16 LE** in Windows PowerShell 5.1, which causes the variables to be read incorrectly.
-    >
-    > If you used the redirect, make sure the `.env` file is saved using **UTF-8** encoding.
-    >
-    > In editors like **VS Code**, check the encoding indicator in the bottom-right corner.  
-    > If it shows **UTF-16 LE** (or any encoding other than UTF-8), click it, choose **Save with Encoding**, and select **UTF-8**.
-    >
-    > Using the wrong encoding may cause environment variables to be read incorrectly.
-
-    This creates a `.env` file in your project root with all the provisioned resource information.
+    This creates a UTF-8 `.env` file in your project root with all the provisioned resource information.
 
 ### Install Python dependencies
 
@@ -169,37 +158,23 @@ With your Azure resources deployed, install the required Python packages.
 
     > **Note**: Set `MODEL_NAME` to the model deployment you created during provisioning.
 
-1. On Windows, set the console encoding for this terminal session:
-
-    ```powershell
-    $env:PYTHONIOENCODING = "utf-8"
-    ```
-
-    `evaluate_agent.py` prints a `✓` character in its progress output. Python on Windows encodes stdout using the system code page (cp1252) and the script stops partway through with:
-
-    ```
-    Error: 'charmap' codec can't encode character '✓' in position 2: character maps to <undefined>
-    ```
-
-    The failure happens after the dataset upload, so it can look like an upload or permissions problem when it is purely an encoding one.
-
 ## Understand the evaluation workflow
 
 Cloud evaluation follows a structured workflow:
 
 ```text
 1. Prepare Dataset
-          ↓
+          |
 2. Define Evaluation Criteria (Evaluators)
-          ↓
+          |
 3. Create Evaluation Definition
-          ↓
+          |
 4. Run Evaluation against Dataset
-          ↓
+          |
 5. Poll for Completion
-          ↓
+          |
 6. Retrieve & Interpret Results
-          ↓
+          |
 7. Analyze and Document Findings
 ```
 
@@ -303,7 +278,7 @@ Execute the complete evaluation pipeline with one command.
     Dataset: trail_guide_evaluation_dataset.jsonl
     Uploading...
 
-    ✓ Dataset uploaded successfully
+    [OK] Dataset uploaded successfully
       Dataset ID: file-abc123xyz
 
     ================================================================================
@@ -316,14 +291,14 @@ Execute the complete evaluation pipeline with one command.
 
     Creating evaluation...
 
-    ✓ Evaluation definition created
+    [OK] Evaluation definition created
       Evaluation ID: eval-def456uvw
 
     ================================================================================
     Step 3: Running cloud evaluation
     ================================================================================
 
-    ✓ Evaluation run started
+    [OK] Evaluation run started
       Run ID: run-ghi789rst
       Status: running
 
@@ -334,7 +309,7 @@ Execute the complete evaluation pipeline with one command.
     ================================================================================
       [487s] Status: running
 
-    ✓ Evaluation completed successfully
+    [OK] Evaluation completed successfully
       Total time: 512 seconds
 
     ================================================================================
@@ -437,35 +412,29 @@ This demonstrates automating the saved-response evaluation. An agent-code change
     az ad sp create-for-rbac --name "github-agent-evaluator" --create-password false
     ```
 
-    Save the `appId` and `tenant` values from the output. The workflow below uses OIDC federated credentials. The `--create-password false` is included as your Entra ID tenant might have applied basline security mode defaults, specifically `Block new password credentials in apps` which would throw a policy error.
+    Save the `appId` and `tenant` values from the output. The workflow uses OIDC federated credentials, so no client password is needed.
 
     > **Note**: On current Azure CLI versions this command creates the app and service principal **without any role assignment**, so the role assignment below is required rather than additive.
 
-    Assign the **Foundry User** role so the service principal can call the Foundry project API:
+    Retrieve the service principal's object ID and assign the **Foundry User** role so it can call the Foundry project API. Use the `appId` from the preceding command:
 
     ```powershell
+    $objectId = az ad sp show --id "<appId>" --query id -o tsv
     az role assignment create `
-      --assignee "<appId>" `
+      --assignee-object-id $objectId `
+      --assignee-principal-type ServicePrincipal `
       --role "Foundry User" `
       --scope "/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.CognitiveServices/accounts/<ai-account-name>"
     ```
 
     > **Note**: Use the `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, and `AZURE_AI_ACCOUNT_NAME` values from your `.env` file to fill in the scope. If your workflow later fails during dataset upload with a permission error, verify the role assignment at this Cognitive Services account scope.
 
-    > **Tip**: Run this in **PowerShell**, not Git Bash. Git Bash rewrites the leading `/subscriptions/...` scope into a Windows path, and the command fails with `MissingSubscription`. If the directory lookup for `--assignee` also fails, pass the object ID instead:
-    > ```powershell
-    > $objectId = az ad sp show --id "<appId>" --query id -o tsv
-    > az role assignment create `
-    >   --assignee-object-id $objectId `
-    >   --assignee-principal-type ServicePrincipal `
-    >   --role "Foundry User" `
-    >   --scope "/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.CognitiveServices/accounts/<ai-account-name>"
-    > ```
+    > **Note**: Run these commands in PowerShell, not Git Bash, which can rewrite the scope as a Windows path. Confirm the object-ID lookup succeeds before assigning the role. If your lab account cannot read the service principal or assign roles, ask the lab administrator to complete this authentication setup.
 
     Verify the assignment before continuing:
 
     ```powershell
-    az role assignment list --all --assignee "<appId>" --query "[].{role:roleDefinitionName,scope:scope}" -o table
+    az role assignment list --all --assignee $objectId --query "[].{role:roleDefinitionName,scope:scope}" -o table
     ```
 
     Create two federated credentials so the workflow can authenticate via OIDC for both manual runs and pull requests. GitHub sends a different token subject for each trigger type, so one credential is required per subject.
@@ -781,12 +750,6 @@ The template currently requests `gpt-5-mini` on `GlobalStandard`. Check that bot
 
 These are troubleshooting commands, not prerequisites for running evaluations. See the Azure CLI references for [model availability](https://learn.microsoft.com/cli/azure/cognitiveservices/model#az-cognitiveservices-model-list) and [quota usage](https://learn.microsoft.com/cli/azure/cognitiveservices/usage#az-cognitiveservices-usage-list).
 
-### Script stops with a `charmap` codec error
-
-**Symptom**: `Error: 'charmap' codec can't encode character '✓' in position 2: character maps to <undefined>`.
-
-**Resolution**: Set `$env:PYTHONIOENCODING = "utf-8"` before running the script. This is an encoding failure in the progress output on Windows, not an Azure error.
-
 ### Evaluation completes but reports "No scores returned"
 
 **Symptom**: The run finishes with `Errored items: 0`, the Foundry portal shows scores, but the script prints `No scores returned`.
@@ -799,7 +762,7 @@ These are troubleshooting commands, not prerequisites for running evaluations. S
 
 **Resolution**:
 - Run the command in **PowerShell**. Git Bash rewrites the leading `/subscriptions/...` scope into a Windows path
-- If the directory lookup for `--assignee` fails, use `--assignee-object-id` together with `--assignee-principal-type ServicePrincipal`
+- Confirm the scope matches the Foundry account in `.env`, and use the service principal object ID with `--assignee-object-id` and `--assignee-principal-type ServicePrincipal` as shown in the authentication setup
 
 ### Push to your own repository is rejected
 
