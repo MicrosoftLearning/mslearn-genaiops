@@ -60,43 +60,9 @@ After creating your repository, clone it to your local machine.
 1. Select a location on your local machine to clone the repository.
 1. When prompted, select **Open** to open the cloned repository in VS Code.
 
-### Install the required azd extension
-
-`azure.yaml` in this template declares a required azd extension, and `azd up` fails on a machine that does not have it installed.
-
-1. List the extensions you already have, and install the one this template needs:
-
-    ```powershell
-    azd extension list --installed
-    azd extension install azure.ai.agents
-    ```
-
-### Check model availability in your region
-
-The template deploys `gpt-5-mini` on the `GlobalStandard` SKU. Model and SKU availability varies by region, so confirm your choice exists before provisioning.
-
-1. Sign in and list the models offered in your region:
-
-    ```powershell
-    az login
-    az cognitiveservices model list -l swedencentral -o json
-    ```
-
-    Inspect the selected model's supported SKUs in the output, not just its name. The template uses `GlobalStandard`; a model offered only as `Standard` cannot be deployed with that SKU. See the [Azure CLI model-list reference](https://learn.microsoft.com/cli/azure/cognitiveservices/model#az-cognitiveservices-model-list).
-
-1. Confirm you have quota for the model you intend to use:
-
-    ```powershell
-    az cognitiveservices usage list -l swedencentral --query "[?contains(name.value,'GlobalStandard') && contains(name.value,'5-mini')].{name:name.value,used:currentValue,limit:limit}" -o table
-    ```
-
-1. If your chosen model is unavailable in the region, edit the `aiProjectDeploymentsJson` block in `infra/main.bicep` before continuing.
-
-    Whichever model you deploy becomes your judge model. Use that same name for `MODEL_NAME` later in this exercise.
-
 ### Deploy Microsoft Foundry resources
 
-Now you'll use the Azure Developer CLI to deploy all required Azure resources.
+Now you'll use the Azure Developer CLI to deploy all required Azure resources from the Bicep templates. Evaluation runs through the Python SDK; no Foundry azd extension is required.
 
 1. In Visual Studio Code, open a terminal by selecting **Terminal** > **New Terminal** from the menu.
 
@@ -129,7 +95,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
     azd up
     ```
 
-    > **Note**: If `azd up` fails because the model deployment is unavailable in your region, revisit **Check model availability in your region** above, update the `aiProjectDeploymentsJson` block in `infra/main.bicep`, and rerun the command.
+    > **Note**: If provisioning fails because of model availability or quota, see [Model deployment or quota errors](#model-deployment-or-quota-errors) under Troubleshooting. These checks are not needed when provisioning succeeds.
 
     > **Tip**: To provision without the interactive prompts, create the environment first:
     > ```powershell
@@ -799,6 +765,21 @@ The resources you provisioned continue to bill after the exercise ends. When you
     ```
 
 ## Troubleshooting
+
+### Model deployment or quota errors
+
+**Symptom**: `azd up` fails because the requested model or SKU is unavailable, or the subscription has insufficient quota.
+
+**Resolution**: Inspect the deployment error first. If it concerns model availability or quota, use the following Azure CLI diagnostics for your deployment region (replace `swedencentral` if you selected another region):
+
+```powershell
+az cognitiveservices model list -l swedencentral -o json
+az cognitiveservices usage list -l swedencentral -o table
+```
+
+The template currently requests `gpt-5-mini` on `GlobalStandard`. Check that both the model and SKU are supported and that the subscription has enough quota. If needed, update `aiProjectDeploymentsJson` in `infra/main.bicep` to a supported configuration and rerun `azd up`. Set `MODEL_NAME` to the resulting deployment name when configuring the judge model.
+
+These are troubleshooting commands, not prerequisites for running evaluations. See the Azure CLI references for [model availability](https://learn.microsoft.com/cli/azure/cognitiveservices/model#az-cognitiveservices-model-list) and [quota usage](https://learn.microsoft.com/cli/azure/cognitiveservices/usage#az-cognitiveservices-usage-list).
 
 ### Script stops with a `charmap` codec error
 

@@ -112,13 +112,7 @@ The Azure Developer CLI is used to provision Azure infrastructure and manage dep
   curl -fsSL https://aka.ms/install-azd.sh | bash
   ```
 
-Install the Foundry agent extension required by this repository's `azure.yaml`:
-
-```powershell
-azd extension install azure.ai.agents
-```
-
-See [Install the Azure Developer CLI Foundry extensions](https://learn.microsoft.com/azure/foundry/agents/how-to/install-cli-foundry-extensions) for current CLI requirements.
+This repository provisions infrastructure with Bicep and uses the Python SDK for agent and evaluation operations; no Foundry azd extension is required. Separate templates used in optional exercises may require extensions; see [Install the Azure Developer CLI Foundry extensions](https://learn.microsoft.com/azure/foundry/agents/how-to/install-cli-foundry-extensions) for their current CLI requirements.
 
 The labs create prompt agents through the Python SDK, not container-hosted agents. `ENABLE_HOSTED_AGENTS` defaults to `false` to avoid provisioning an unused container registry and hosted-agent capability host. If you reuse an azd environment that has this option enabled, run `azd env set ENABLE_HOSTED_AGENTS false` before provisioning.
 
