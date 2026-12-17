@@ -95,7 +95,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources fr
     azd up
     ```
 
-    > **Note**: If provisioning fails because of model availability or quota, see [Model deployment or quota errors](#model-deployment-or-quota-errors) under Troubleshooting. These checks are not needed when provisioning succeeds.
+    > **Troubleshooting**: If `azd up` fails, check the inner error. For `FlagMustBeSetForRestore`, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account). For model availability or quota errors, follow [Model deployment or quota errors](troubleshooting.md#model-deployment-or-quota-errors).
 
     > **Tip**: To provision without the interactive prompts, create the environment first:
     > ```powershell
@@ -717,38 +717,34 @@ Create `experiments/automated/model_comparison.md` with:
 
 ## Clean up resources
 
-The resources you provisioned continue to bill after the exercise ends. When you're finished, delete them.
+Keep the resources if you are continuing to another lab with the same environment. Otherwise, delete them when you finish to avoid further charges.
 
-1. Remove everything the template created:
-
-    ```powershell
-    azd down --purge --force
-    ```
-
-    `--purge` matters for the Foundry (AI Services) account: without it the account is soft-deleted and its name remains reserved.
-
-1. Remove the service principal if you created one for GitHub Actions:
+1. From the repository root, identify your lab environment and remove the resources the template created. Replace `<environment-name>` and review the resources before confirming deletion:
 
     ```powershell
-    az ad sp delete --id "<appId>"
+    azd env list
+    azd down --environment "<environment-name>" --purge
     ```
+
+    Purging is irreversible. `--purge` allows supported soft-deleted resources, including the Foundry account, to be permanently removed so their names can be reused.
+
+1. If you created an app registration solely for this lab's GitHub Actions workflow and no longer need it, inspect it using the `appId` recorded during setup:
+
+    ```powershell
+    az ad app show --id "<appId>" --query "{Name:displayName,AppId:appId,ObjectId:id}" -o table
+    ```
+
+    Confirm it is your test application, then delete it:
+
+    ```powershell
+    az ad app delete --id "<appId>"
+    ```
+
+    `azd down` does not remove Entra app registrations. [Deleting the app registration](https://learn.microsoft.com/entra/identity-platform/howto-remove-app) also deletes its home-tenant service principal. Do not delete a shared or pre-existing application. Disable the test workflow and remove its Azure secrets and variables from your GitHub repository if they are no longer needed.
+
+> **Troubleshooting**: If cleanup fails because of permissions, follow [Cleanup permission errors](troubleshooting.md#cleanup-permission-errors). If a Foundry account remains soft-deleted, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account).
 
 ## Troubleshooting
-
-### Model deployment or quota errors
-
-**Symptom**: `azd up` fails because the requested model or SKU is unavailable, or the subscription has insufficient quota.
-
-**Resolution**: Inspect the deployment error first. If it concerns model availability or quota, use the following Azure CLI diagnostics for your deployment region (replace `swedencentral` if you selected another region):
-
-```powershell
-az cognitiveservices model list -l swedencentral -o json
-az cognitiveservices usage list -l swedencentral -o table
-```
-
-The template currently requests `gpt-5-mini` on `GlobalStandard`. Check that both the model and SKU are supported and that the subscription has enough quota. If needed, update `aiProjectDeploymentsJson` in `infra/main.bicep` to a supported configuration and rerun `azd up`. Set `MODEL_NAME` to the resulting deployment name when configuring the judge model.
-
-These are troubleshooting commands, not prerequisites for running evaluations. See the Azure CLI references for [model availability](https://learn.microsoft.com/cli/azure/cognitiveservices/model#az-cognitiveservices-model-list) and [quota usage](https://learn.microsoft.com/cli/azure/cognitiveservices/usage#az-cognitiveservices-usage-list).
 
 ### Evaluation completes but reports "No scores returned"
 

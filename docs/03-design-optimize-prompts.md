@@ -87,7 +87,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
     azd up
     ```
 
-    > **Note**: If `azd up` fails because the default model deployment is unavailable in your region, update the `aiProjectDeploymentsJson` block in `infra/main.bicep` to a compatible model and rerun the command.
+    > **Troubleshooting**: If `azd up` fails, check the inner error. For `FlagMustBeSetForRestore`, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account). For model availability or quota errors, follow [Model deployment or quota errors](troubleshooting.md#model-deployment-or-quota-errors).
 
     When prompted, provide:
     - **Environment name** (e.g., `dev`, `test`) - Used to name all resources
@@ -681,6 +681,19 @@ Migration: Update trail_guide_agent.py to use v4_optimized_concise.txt"
     If you completed the optional model comparison, also run `git push origin experiment/alternate-model`.
 
     Your experiments are now saved with full history on GitHub, making them easy to review and reference.
+
+## Clean up resources
+
+Keep the resources if you are continuing to another lab with the same environment. Otherwise, run these commands from the repository root, replacing `<environment-name>` with your lab environment, and review the resources before confirming deletion:
+
+```powershell
+azd env list
+azd down --environment "<environment-name>" --purge
+```
+
+Purging is irreversible.
+
+> **Troubleshooting**: If cleanup fails because of permissions, follow [Cleanup permission errors](troubleshooting.md#cleanup-permission-errors). If a Foundry account remains soft-deleted, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account).
 
 ## Next steps
 

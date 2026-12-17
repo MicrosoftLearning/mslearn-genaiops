@@ -89,7 +89,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
     azd up
     ```
 
-    > **Note**: If `azd up` fails because the default model deployment is unavailable in your region, update the `aiProjectDeploymentsJson` block in `infra/main.bicep` to a compatible model and rerun the command.
+    > **Troubleshooting**: If `azd up` fails, check the inner error. For `FlagMustBeSetForRestore`, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account). For model availability or quota errors, follow [Model deployment or quota errors](troubleshooting.md#model-deployment-or-quota-errors).
 
     When prompted, provide:
     - **Environment name** (e.g., `dev`, `test`) - Used to name all resources
@@ -349,17 +349,20 @@ Examine the prompt files to understand how each version evolved.
    - **V2**: Adds personalized suggestions based on experience level and preferences
    - **V3**: Includes comprehensive guidance with safety considerations, weather factors, and detailed planning steps
 
-## Clean up
+## Clean up resources
 
-To avoid incurring unnecessary Azure costs, delete the resources you created in this exercise.
+Keep the resources if you are continuing to another lab with the same environment. Otherwise, delete the resources you created in this exercise.
 
-1. In the VS Code terminal, run the following command:
+1. In the VS Code terminal, run the following commands from the repository root, replacing `<environment-name>` with your lab environment:
 
     ```powershell
-    azd down
+    azd env list
+    azd down --environment "<environment-name>" --purge
     ```
 
-1. When prompted, confirm that you want to delete the resources.
+1. Review the resources before confirming deletion. Purging is irreversible.
+
+> **Troubleshooting**: If cleanup fails because of permissions, follow [Cleanup permission errors](troubleshooting.md#cleanup-permission-errors). If a Foundry account remains soft-deleted, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account).
 
 ## Next steps
 

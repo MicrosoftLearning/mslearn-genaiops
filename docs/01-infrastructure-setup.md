@@ -78,7 +78,7 @@ You'll use the Azure Developer CLI to deploy all required Azure resources using 
     azd up
     ```
 
-    > **Note**: If `azd up` fails because the default model deployment is unavailable in your region, update the `aiProjectDeploymentsJson` block in `infra/main.bicep` to a compatible model and rerun the command.
+    > **Troubleshooting**: If `azd up` fails, check the inner error. For `FlagMustBeSetForRestore`, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account). For model availability or quota errors, follow [Model deployment or quota errors](troubleshooting.md#model-deployment-or-quota-errors).
 
     When prompted, provide:
     - **Environment name** (e.g., `dev-trail-guide`) - Used to name all resources
@@ -254,7 +254,22 @@ This is a stretch exercise designed to help you understand different approaches 
     azd up
     ```
 
-    > **Important**: This will create additional Azure resources and may incur costs. Be sure to clean up resources when done by running `azd down`.
+    > **Troubleshooting**: If `azd up` fails, check the inner error. For `FlagMustBeSetForRestore`, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account). For model availability or quota errors, follow [Model deployment or quota errors](troubleshooting.md#model-deployment-or-quota-errors).
+
+    > **Important**: This will create additional Azure resources and may incur costs. When finished, run `azd down --purge` from the exploration project's directory and review the resources before confirming deletion.
+
+## Clean up resources
+
+Keep the main lab environment if you are continuing to another lab. Otherwise, run these commands from the repository root, replacing `<environment-name>` with your lab environment, and review the resources before confirming deletion:
+
+```powershell
+azd env list
+azd down --environment "<environment-name>" --purge
+```
+
+Purging is irreversible.
+
+> **Troubleshooting**: If cleanup fails because of permissions, follow [Cleanup permission errors](troubleshooting.md#cleanup-permission-errors). If a Foundry account remains soft-deleted, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account).
 
 ## Where to find other labs
 
