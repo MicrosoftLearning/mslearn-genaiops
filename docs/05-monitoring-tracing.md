@@ -33,7 +33,7 @@ To complete the tasks in this exercise, you need:
 - Python 3.9 or later
 - Azure CLI and Azure Developer CLI (azd) installed
 
-> **Tip**: Complete [Lab 00: Prerequisites](00-prerequisites.md), including the required azd extension and terminal setup, before continuing.
+> **Tip**: If you haven't installed these prerequisites yet, see [Lab 00: Prerequisites](00-prerequisites.md) for installation instructions and links.
 
 All steps in this lab will be performed using Visual Studio Code and its integrated terminal.
 
@@ -350,6 +350,8 @@ If you completed [Lab 03: Design and optimize prompts](03-design-optimize-prompt
     - Does the quality of responses in the spans appear comparable?
 
 ## Clean up resources
+
+If you are using a hosted lab environment, follow your lab provider's cleanup instructions. The commands below are for resources you created in your own Azure subscription.
 
 Keep the resources if you are continuing to another lab with the same environment. Otherwise, run these commands from the repository root, replacing `<environment-name>` with your lab environment, and review the resources before confirming deletion:
 

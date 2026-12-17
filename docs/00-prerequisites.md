@@ -112,19 +112,13 @@ The Azure Developer CLI is used to provision Azure infrastructure and manage dep
   curl -fsSL https://aka.ms/install-azd.sh | bash
   ```
 
-This repository provisions infrastructure with Bicep and uses the Python SDK for agent and evaluation operations; no Foundry azd extension is required. Separate templates used in optional exercises may require extensions; see [Install the Azure Developer CLI Foundry extensions](https://learn.microsoft.com/azure/foundry/agents/how-to/install-cli-foundry-extensions) for their current CLI requirements.
+The core labs run `azd up` from the repository root using azd's built-in Bicep provider. Agent creation and evaluation use the Python SDK, so this workflow does not require the `azure.ai.agents` azd extension. Separate templates used in optional exercises may require extensions; see [Install the Azure Developer CLI Foundry extensions](https://learn.microsoft.com/azure/foundry/agents/how-to/install-cli-foundry-extensions) for their current CLI requirements.
 
 The labs create prompt agents through the Python SDK, not container-hosted agents. `ENABLE_HOSTED_AGENTS` defaults to `false` to avoid provisioning an unused container registry and hosted-agent capability host. If you reuse an azd environment that has this option enabled, run `azd env set ENABLE_HOSTED_AGENTS false` before provisioning.
 
 ### Terminal conventions
 
 The hands-on lab commands use PowerShell. On macOS or Linux, use PowerShell or adapt the commands to your shell; for example, activate the Python environment with `source .venv/bin/activate` in Bash instead of `.venv\Scripts\Activate.ps1`.
-
-On Windows, enable UTF-8 output before running the Python scripts so their progress and trace characters display correctly:
-
-```powershell
-$env:PYTHONIOENCODING = "utf-8"
-```
 
 ## Verification checklist
 

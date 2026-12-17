@@ -22,7 +22,7 @@ You'll authenticate with Azure, provision all required cloud resources, and inst
 
 All steps in this lab will be performed using Visual Studio Code and its integrated terminal.
 
-Complete [Lab 00: Prerequisites](00-prerequisites.md), including the required azd extension and terminal setup, before continuing, if not already.
+> **Tip**: If you haven't installed these prerequisites yet, see [Lab 00: Prerequisites](00-prerequisites.md) for installation instructions and links.
 
 ### Create repository from template
 
@@ -243,6 +243,8 @@ This is a stretch exercise designed to help you understand different approaches 
     azd init --template Azure-Samples/ai-foundry-starter-basic
     ```
 
+    > **Troubleshooting**: If this optional template fails to install `azure.ai.agents` with `dependency azure.ai.inspector not found`, follow [Optional starter-template extension errors](troubleshooting.md#optional-starter-template-extension-errors). The core labs do not require this extension.
+
 1. Review the generated files and compare them to the structure used in this lab:
     - `azure.yaml` - Project configuration
     - `infra/` - Infrastructure as Code (Bicep) files
@@ -256,11 +258,13 @@ This is a stretch exercise designed to help you understand different approaches 
 
     > **Troubleshooting**: If `azd up` fails, check the inner error. For `FlagMustBeSetForRestore`, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account). For model availability or quota errors, follow [Model deployment or quota errors](troubleshooting.md#model-deployment-or-quota-errors).
 
-    > **Important**: This will create additional Azure resources and may incur costs. When finished, run `azd down --purge` from the exploration project's directory and review the resources before confirming deletion.
+    > **Important**: This creates additional Azure resources and may incur costs. In a hosted lab, follow your provider's cleanup instructions. For resources you created in your own subscription, run `azd down --purge` from the exploration project's directory and review the resources before confirming deletion.
 
 ## Clean up resources
 
-Keep the main lab environment if you are continuing to another lab. Otherwise, run these commands from the repository root, replacing `<environment-name>` with your lab environment, and review the resources before confirming deletion:
+If you are using a hosted lab environment, follow your lab provider's cleanup instructions. The commands below are for resources you created in your own Azure subscription.
+
+Keep the resources if you are continuing to another lab with the same environment. Otherwise, run these commands from the repository root, replacing `<environment-name>` with your lab environment, and review the resources before confirming deletion:
 
 ```powershell
 azd env list

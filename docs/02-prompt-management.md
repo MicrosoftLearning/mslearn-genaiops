@@ -30,7 +30,7 @@ To complete the tasks in this exercise, you need:
 
 All steps in this lab will be performed using Visual Studio Code and its integrated terminal.
 
-Complete [Lab 00: Prerequisites](00-prerequisites.md), including the required azd extension and terminal setup, before continuing, if not already.
+> **Tip**: If you haven't installed these prerequisites yet, see [Lab 00: Prerequisites](00-prerequisites.md) for installation instructions and links.
 
 ### Create repository from template
 
@@ -355,10 +355,10 @@ Keep the resources if you are continuing to another lab with the same environmen
 
 1. In the VS Code terminal, run the following commands from the repository root, replacing `<environment-name>` with your lab environment:
 
-    ```powershell
-    azd env list
-    azd down --environment "<environment-name>" --purge
-    ```
+```powershell
+azd env list
+azd down --environment "<environment-name>" --purge
+```
 
 1. Review the resources before confirming deletion. Purging is irreversible.
 

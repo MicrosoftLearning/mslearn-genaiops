@@ -412,6 +412,8 @@ This demonstrates automating the saved-response evaluation. An agent-code change
     az ad sp create-for-rbac --name "github-agent-evaluator" --create-password false
     ```
 
+    > **Troubleshooting**: If creation reports an existing application and fails with insufficient privileges, follow [Entra application creation errors](troubleshooting.md#entra-application-creation-errors). Do not modify a shared application.
+
     Save the `appId` and `tenant` values from the output. The workflow uses OIDC federated credentials, so no client password is needed.
 
     > **Note**: On current Azure CLI versions this command creates the app and service principal **without any role assignment**, so the role assignment below is required rather than additive.
@@ -717,30 +719,30 @@ Create `experiments/automated/model_comparison.md` with:
 
 ## Clean up resources
 
-Keep the resources if you are continuing to another lab with the same environment. Otherwise, delete them when you finish to avoid further charges.
+If you are using a hosted lab environment, follow your lab provider's cleanup instructions. The commands below are for resources you created in your own Azure subscription.
 
-1. From the repository root, identify your lab environment and remove the resources the template created. Replace `<environment-name>` and review the resources before confirming deletion:
+Keep the resources if you are continuing to another lab with the same environment. Otherwise, run these commands from the repository root, replacing `<environment-name>` with your lab environment, and review the resources before confirming deletion:
 
-    ```powershell
-    azd env list
-    azd down --environment "<environment-name>" --purge
-    ```
+```powershell
+azd env list
+azd down --environment "<environment-name>" --purge
+```
 
-    Purging is irreversible. `--purge` allows supported soft-deleted resources, including the Foundry account, to be permanently removed so their names can be reused.
+Purging is irreversible. `--purge` allows supported soft-deleted resources, including the Foundry account, to be permanently removed so their names can be reused.
 
-1. If you created an app registration solely for this lab's GitHub Actions workflow and no longer need it, inspect it using the `appId` recorded during setup:
+If you created an app registration solely for this lab's GitHub Actions workflow and no longer need it, inspect it using the `appId` recorded during setup:
 
-    ```powershell
-    az ad app show --id "<appId>" --query "{Name:displayName,AppId:appId,ObjectId:id}" -o table
-    ```
+```powershell
+az ad app show --id "<appId>" --query "{Name:displayName,AppId:appId,ObjectId:id}" -o table
+```
 
-    Confirm it is your test application, then delete it:
+Confirm it is your test application, then delete it:
 
-    ```powershell
-    az ad app delete --id "<appId>"
-    ```
+```powershell
+az ad app delete --id "<appId>"
+```
 
-    `azd down` does not remove Entra app registrations. [Deleting the app registration](https://learn.microsoft.com/entra/identity-platform/howto-remove-app) also deletes its home-tenant service principal. Do not delete a shared or pre-existing application. Disable the test workflow and remove its Azure secrets and variables from your GitHub repository if they are no longer needed.
+`azd down` does not remove Entra app registrations. [Deleting the app registration](https://learn.microsoft.com/entra/identity-platform/howto-remove-app) also deletes its home-tenant service principal. Do not delete a shared or pre-existing application. Disable the test workflow and remove its Azure secrets and variables from your GitHub repository if they are no longer needed.
 
 > **Troubleshooting**: If cleanup fails because of permissions, follow [Cleanup permission errors](troubleshooting.md#cleanup-permission-errors). If a Foundry account remains soft-deleted, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account).
 
@@ -793,8 +795,8 @@ Keep the resources if you are continuing to another lab with the same environmen
 
 **Resolution**:
 - Run `az account show --query "{subscription:id, tenant:tenantId}" -o table` and confirm the tenant matches the subscription that contains your Foundry resources
-- If the app or service principal was created in the wrong tenant, recreate it in the correct tenant and update `AZURE_TENANT_ID` in GitHub Secrets
-- Recreate any federated credentials on the app registration after recreating the app or service principal
+- If the app or service principal was created in the wrong tenant, recreate it in the correct tenant, then repeat the role assignment and federated credential steps above. In a hosted lab, ask your provider to perform steps your account is not permitted to complete
+- Update `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` in GitHub Secrets to match the new application. Update `AZURE_SUBSCRIPTION_ID` if you also changed subscriptions
 
 ### OIDC client assertion expires (`AADSTS700024`)
 

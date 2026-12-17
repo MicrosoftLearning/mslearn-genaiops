@@ -1,6 +1,33 @@
-# Deployment and cleanup troubleshooting
+# Lab troubleshooting
 
-Use this reference only if a deployment or cleanup command fails. Match the error below before running recovery commands. Run commands in PowerShell from the project directory containing `azure.yaml`, and replace placeholders with values from your lab environment or the error message.
+Use this reference only if a lab command fails. Match the error below before running recovery commands. Run commands in PowerShell from the project directory containing `azure.yaml`, and replace placeholders with values from your lab environment or the error message.
+
+In a hosted lab, follow your provider's support and cleanup policies. Only update installed tools, create identities, or purge resources if your lab account is authorized to do so. Otherwise, ask your provider for assistance.
+
+## Optional starter-template extension errors
+
+**Symptom**: `azd init` for the optional starter template fails while installing `azure.ai.agents`, with an error such as `dependency azure.ai.inspector not found`.
+
+**Resolution**: The external template can declare extensions that the core Bicep/Python SDK labs do not use. Check its [current azd requirements](https://learn.microsoft.com/azure/foundry/agents/how-to/install-cli-foundry-extensions) and update azd using the [installation instructions for your platform](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd). For a Windows installation managed by winget:
+
+```powershell
+winget upgrade microsoft.azd
+```
+
+Open a new terminal, return to the exploration project directory, and check `azd version`. If that template requires `azure.ai.agents`, install it and verify it is listed:
+
+```powershell
+azd extension install azure.ai.agents
+azd extension list --installed
+```
+
+**Verify**: Retry initialization from the exploration project directory and confirm it completes:
+
+```powershell
+azd init --template Azure-Samples/ai-foundry-starter-basic
+```
+
+If dependency installation still fails, retain the full error for your provider or template maintainer and skip this optional exercise. Do not add the extension as a prerequisite for the core labs.
 
 ## Soft-deleted Foundry account
 
@@ -58,6 +85,33 @@ For this repository's template, check the model, SKU, and capacity in `aiProject
 **Verify**: Rerun `azd up --environment "<environment-name>"` and confirm provisioning succeeds. If you changed the model deployment, use its resulting deployment name when setting `MODEL_NAME` in the lab.
 
 These are diagnostics, not prerequisites. See the Azure CLI references for [model availability](https://learn.microsoft.com/cli/azure/cognitiveservices/model#az-cognitiveservices-model-list) and [quota usage](https://learn.microsoft.com/cli/azure/cognitiveservices/usage#az-cognitiveservices-usage-list).
+
+## Entra application creation errors
+
+**Symptom**: `az ad sp create-for-rbac` finds an existing application and reports `Insufficient privileges to complete the operation`.
+
+**Resolution**: The application name may match an existing registration that you cannot manage. Do not modify or delete shared applications. If your tenant permits you to create applications, retry with a unique test name:
+
+```powershell
+$appName = "github-agent-evaluator-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+az ad sp create-for-rbac --name $appName --create-password false
+```
+
+A unique name does not grant permissions. If creation is still denied, ask your lab provider or tenant administrator to provision the application and service principal for GitHub Actions. Azure subscription roles do not automatically grant Entra application-management permissions.
+
+**Verify**: After a successful creation, save the returned `appId` and `tenant`, then continue with the lab's role assignment and federated credential steps using those values. Do not continue with output from a failed command.
+
+## Python console encoding errors
+
+**Symptom**: A Python script on Windows raises `UnicodeEncodeError` or a `charmap` codec error while printing progress or trace characters.
+
+**Resolution**: Enable UTF-8 console output in the same terminal, then rerun the failed script:
+
+```powershell
+$env:PYTHONIOENCODING = "utf-8"
+```
+
+**Verify**: Confirm the script runs past the failing output. The evaluation script uses plain-text status messages and does not normally need this workaround. Console output encoding is separate from saving the `.env` file as UTF-8.
 
 ## Cleanup permission errors
 

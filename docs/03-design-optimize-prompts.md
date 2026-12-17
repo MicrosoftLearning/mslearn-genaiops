@@ -684,6 +684,8 @@ Migration: Update trail_guide_agent.py to use v4_optimized_concise.txt"
 
 ## Clean up resources
 
+If you are using a hosted lab environment, follow your lab provider's cleanup instructions. The commands below are for resources you created in your own Azure subscription.
+
 Keep the resources if you are continuing to another lab with the same environment. Otherwise, run these commands from the repository root, replacing `<environment-name>` with your lab environment, and review the resources before confirming deletion:
 
 ```powershell
