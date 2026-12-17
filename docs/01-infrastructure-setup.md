@@ -14,13 +14,15 @@ This exercise takes approximately **20 minutes**.
 
 ## Introduction
 
-In this exercise, you'll set up the foundational infrastructure needed for developing and deploying generative AI applications. You'll use the Azure Developer CLI (azd) to provision a Microsoft Foundry hub and project, along with supporting resources like Application Insights for monitoring.
+In this exercise, you'll set up the foundational infrastructure needed for developing and deploying generative AI applications. You'll use the Azure Developer CLI (azd) to provision a Microsoft Foundry resource and project, along with supporting resources like Application Insights for monitoring.
 
 You'll authenticate with Azure, provision all required cloud resources, and install the necessary Python dependencies. This will prepare your environment for building AI agents and applications in subsequent labs.
 
 ## Set up the environment
 
 All steps in this lab will be performed using Visual Studio Code and its integrated terminal.
+
+> **Tip**: If you haven't installed these prerequisites yet, see [Lab 00: Prerequisites](00-prerequisites.md) for installation instructions and links.
 
 ### Create repository from template
 
@@ -76,7 +78,7 @@ You'll use the Azure Developer CLI to deploy all required Azure resources using 
     azd up
     ```
 
-    > **Note**: If `azd up` fails because the default model deployment is unavailable in your region, update the `aiProjectDeploymentsJson` block in `infra/main.bicep` to a compatible model and rerun the command.
+    > **Troubleshooting**: If `azd up` fails, check the inner error. For `FlagMustBeSetForRestore`, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account). For model availability or quota errors, follow [Model deployment or quota errors](troubleshooting.md#model-deployment-or-quota-errors).
 
     When prompted, provide:
     - **Environment name** (e.g., `dev-trail-guide`) - Used to name all resources
@@ -100,12 +102,12 @@ You'll use the Azure Developer CLI to deploy all required Azure resources using 
     - **Log Analytics Workspace** - Collects logs and telemetry data
     - **Application Insights** - Monitors agent performance and usage
 
-    > **Note**: The core components you'll use are the Foundry hub and Project. The default template currently suggests GPT-5.1, but model availability varies by region and over time.
+    > **Note**: The core components you'll use are the Foundry resource and project. The template currently deploys `gpt-5-mini`, but model availability varies by region and over time.
 
 1. Create a `.env` file with the environment variables:
 
     ```powershell
-    azd env get-values > .env
+    azd env get-values | Out-File .env -Encoding utf8
     ```
     
     > ⚠️ **Important – File Encoding**
@@ -133,7 +135,7 @@ Install the required Python packages to work with Microsoft Foundry in your appl
 
     ```powershell
     python -m venv .venv
-    .venv/Scripts/Activate.ps1
+    .venv\Scripts\Activate.ps1
     ```
 
 1. Install the required dependencies:
@@ -160,7 +162,7 @@ Add the required agent configuration to your environment variables.
     MODEL_NAME="<model_name>"
     ```
 
-    > **Note**: Set `MODEL_NAME` to the deployed chat model you want to use in your environment. For example, if you kept the template default and it is available in your region, you can use `gpt-5.1`.
+    > **Note**: Set `MODEL_NAME` to the deployment name from `AZURE_OPENAI_DEPLOYMENT_NAMES` in your `.env` file (`gpt-5-mini` with the current template default), not to an undeployed model from the catalog.
 
 1. Save the file.
 
@@ -241,6 +243,8 @@ This is a stretch exercise designed to help you understand different approaches 
     azd init --template Azure-Samples/ai-foundry-starter-basic
     ```
 
+    > **Troubleshooting**: If this optional template fails to install `azure.ai.agents` with `dependency azure.ai.inspector not found`, follow [Optional starter-template extension errors](troubleshooting.md#optional-starter-template-extension-errors). The core labs do not require this extension.
+
 1. Review the generated files and compare them to the structure used in this lab:
     - `azure.yaml` - Project configuration
     - `infra/` - Infrastructure as Code (Bicep) files
@@ -252,7 +256,24 @@ This is a stretch exercise designed to help you understand different approaches 
     azd up
     ```
 
-    > **Important**: This will create additional Azure resources and may incur costs. Be sure to clean up resources when done by running `azd down`.
+    > **Troubleshooting**: If `azd up` fails, check the inner error. For `FlagMustBeSetForRestore`, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account). For model availability or quota errors, follow [Model deployment or quota errors](troubleshooting.md#model-deployment-or-quota-errors).
+
+    > **Important**: This creates additional Azure resources and may incur costs. In a hosted lab, follow your provider's cleanup instructions. For resources you created in your own subscription, run `azd down --purge` from the exploration project's directory and review the resources before confirming deletion.
+
+## Clean up resources
+
+If you are using a hosted lab environment, follow your lab provider's cleanup instructions. The commands below are for resources you created in your own Azure subscription.
+
+Keep the resources if you are continuing to another lab with the same environment. Otherwise, run these commands from the repository root, replacing `<environment-name>` with your lab environment, and review the resources before confirming deletion:
+
+```powershell
+azd env list
+azd down --environment "<environment-name>" --purge
+```
+
+Purging is irreversible.
+
+> **Troubleshooting**: If cleanup fails because of permissions, follow [Cleanup permission errors](troubleshooting.md#cleanup-permission-errors). If a Foundry account remains soft-deleted, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account).
 
 ## Where to find other labs
 

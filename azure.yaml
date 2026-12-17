@@ -4,9 +4,3 @@ name: ai-foundry-starter-basic
 infra:
   provider: bicep
   path: ./infra
-
-requiredVersions:
-  extensions:
-    # the azd ai agent extension is required for this template
-    "azure.ai.agents": ">=0.1.0-preview"
-

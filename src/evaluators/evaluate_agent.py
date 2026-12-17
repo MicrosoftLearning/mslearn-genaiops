@@ -35,8 +35,8 @@ dataset_name          = "trail-guide-evaluation-dataset"
 dataset_version       = "1"
 
 # The script writes a plain-text summary here when it finishes.
-# This file is committed to the branch so the GitHub Actions workflow
-# can read it and post results as a PR comment — no re-running needed.
+# The GitHub Actions workflow reads the summary generated in its own run
+# and posts it as a PR comment.
 RESULTS_FILE = Path("evaluation_results.txt")
 
 if not endpoint:
@@ -105,7 +105,7 @@ def upload_dataset() -> str:
             version=dataset_version,
             file_path=str(dataset_path),
         ).id
-        print(f"\n✓ Dataset uploaded successfully")
+        print(f"\n[OK] Dataset uploaded successfully")
 
     except Exception as upload_error:
         # If this version was already uploaded in a previous run, reuse it.
@@ -115,7 +115,7 @@ def upload_dataset() -> str:
             print(f"  Retrieving existing dataset ID...")
             dataset_obj = project_client.datasets.get(name=dataset_name, version=dataset_version)
             data_id = dataset_obj.id
-            print(f"  ✓ Using existing dataset")
+            print(f"  [OK] Using existing dataset")
         else:
             # Any other upload error is unexpected — re-raise so main() catches it
             raise
@@ -201,7 +201,7 @@ def create_evaluation_definition():
         testing_criteria=testing_criteria,
     )
 
-    print(f"\n✓ Evaluation definition created")
+    print(f"\n[OK] Evaluation definition created")
     print(f"  Evaluation ID: {eval_object.id}")
     return eval_object
 
@@ -231,7 +231,7 @@ def run_evaluation(eval_object, data_id):
         ),
     )
 
-    print(f"\n✓ Evaluation run started")
+    print(f"\n[OK] Evaluation run started")
     print(f"  Run ID: {eval_run.id}")
     print(f"  Status: {eval_run.status}")
     print(f"\nThis may take 15-60+ minutes for 89 items depending on capacity and quota...")
@@ -261,7 +261,7 @@ def poll_for_results(eval_object, eval_run):
         elapsed = int(time.time() - start_time)
 
         if run.status == "completed":
-            print(f"\n\n✓ Evaluation completed in {elapsed} seconds")
+            print(f"\n\n[OK] Evaluation completed in {elapsed} seconds")
             break
         elif run.status == "failed":
             # Raise so main() catches it, writes RESULTS_FILE, then exits
@@ -292,8 +292,7 @@ def retrieve_and_display_results(eval_object, run):
 
     Scores are on a 1-5 scale; a score >= 3 is considered a pass.
 
-    The written file is intended to be committed to the branch so the
-    GitHub Actions workflow can read it without re-running the evaluation.
+    The GitHub Actions workflow reads the written file from its own run.
 
     Returns the raw list of output items for any further inspection.
     """
@@ -320,7 +319,7 @@ def retrieve_and_display_results(eval_object, run):
     ]
 
     if errored_items:
-        print(f"\n  ⚠ {len(errored_items)} item(s) errored during evaluation.")
+        print(f"\n  WARNING: {len(errored_items)} item(s) errored during evaluation.")
         print(f"    First error: {getattr(errored_items[0], 'error', 'details unavailable')}")
         print(f"    Open Azure AI Foundry portal > Evaluations to inspect all failed items.")
 
@@ -382,7 +381,7 @@ def retrieve_and_display_results(eval_object, run):
     if not any_scores:
         # Scores missing — the evaluation may have completed but returned no
         # evaluator_outputs. Open the Report URL above to inspect in the portal.
-        lines.append("  No scores returned — open Azure AI Foundry portal > Evaluations for details.")
+        lines.append("  No scores returned - open Azure AI Foundry portal > Evaluations for details.")
         pass_lines.append("  No scores returned.")
 
     lines.extend(pass_lines)
@@ -393,12 +392,12 @@ def retrieve_and_display_results(eval_object, run):
     # Write to file so the GitHub Actions 'comment' job can read it directly
     RESULTS_FILE.write_text(summary, encoding="utf-8")
     print(f"\n  Results saved to {RESULTS_FILE}")
-    print(f"  Commit this file so the GitHub Actions workflow can read it.")
 
     # Emit report_url as a GitHub Actions step output when running in CI
     report_url = getattr(run, "report_url", None) or (
         f"{endpoint.rstrip('/')}/evaluations/{eval_object.id}/runs/{run.id}"
     )
+    print(f"\n  Report URL: {report_url}")
     github_output = os.environ.get("GITHUB_OUTPUT")
     if github_output:
         with open(github_output, "a", encoding="utf-8") as gh_out:
@@ -431,7 +430,7 @@ def main() -> None:
         print(f"\nNext steps:")
         print(f"  1. Review detailed results in Azure AI Foundry portal")
         print(f"  2. Analyze patterns in successful and failed evaluations")
-        print(f"  3. Commit {RESULTS_FILE} and push so the PR workflow can use it")
+        print(f"  3. Keep {RESULTS_FILE} as a record of this evaluation")
 
     except Exception as e:
         error_message = (

@@ -16,7 +16,7 @@ This exercise takes approximately **40 minutes**.
 
 In this exercise, you'll test prompt optimizations for the Adventure Works Trail Guide Agent using a Git-based experimentation workflow. You'll first establish a quantified baseline using the current production prompt, then create experiment branches to test optimization variants. You'll run automated scripts to capture agent responses, manually score quality, and compare results to make evidence-based decisions about which optimization to deploy to production.
 
-**Scenario**: You're operating the Adventure Works Trail Guide Agent with a v3 production prompt. Before optimizing, you'll measure baseline performance. Then you'll test if a token-optimized prompt (v4) can maintain quality while reducing costs by 40-50%. Finally, you'll decide whether the optimized prompt alone is enough for production, because smaller companion model variants are not guaranteed in every region.
+**Scenario**: You're operating the Adventure Works Trail Guide Agent with a v3 production prompt. Before optimizing, you'll measure baseline performance. Then you'll test whether a shorter prompt (v4) can maintain quality while reducing token usage. Finally, you'll decide which configuration to retain based on your measurements. Comparing a second model is optional because additional model deployments are not guaranteed in every environment.
 
 ## Set up the environment
 
@@ -87,7 +87,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
     azd up
     ```
 
-    > **Note**: If `azd up` fails because the default model deployment is unavailable in your region, update the `aiProjectDeploymentsJson` block in `infra/main.bicep` to a compatible model and rerun the command.
+    > **Troubleshooting**: If `azd up` fails, check the inner error. For `FlagMustBeSetForRestore`, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account). For model availability or quota errors, follow [Model deployment or quota errors](troubleshooting.md#model-deployment-or-quota-errors).
 
     When prompted, provide:
     - **Environment name** (e.g., `dev`, `test`) - Used to name all resources
@@ -96,7 +96,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
 
     The command deploys the infrastructure from the `infra\` folder, creating:
     - **Resource Group** - Container for all resources
-    - **Foundry (AI Services)** - The hub with access to models like GPT-5.1
+    - **Foundry (AI Services)** - The resource that hosts your model deployment
     - **Foundry Project** - Your workspace for creating and managing prompts
     - **Log Analytics Workspace** - Collects logs and telemetry data
     - **Application Insights** - Monitors performance and usage
@@ -104,7 +104,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
 1. Create a `.env` file with the environment variables:
 
     ```powershell
-    azd env get-values > .env
+    azd env get-values | Out-File .env -Encoding utf8
     ```
 
     > ⚠️ **Important – File Encoding**
@@ -149,11 +149,13 @@ With your Azure resources deployed, install the required Python packages.
     MODEL_NAME="<model_name>"
     ```
 
-    > **Note**: Set `MODEL_NAME` to the deployed baseline model you want to use in your environment. For example, if you kept the template default and it is available in your region, you can use `gpt-5.1`.
+    > **Note**: Set `MODEL_NAME` to the deployment name from `AZURE_OPENAI_DEPLOYMENT_NAMES` in your `.env` file (`gpt-5-mini` with the current template default). Use the same deployment for the baseline and prompt-only comparison.
 
 ## Understand the experimental workflow
 
-The repository contains the Trail Guide Agent, along with folders for testing and experiments:
+The repository includes the Trail Guide Agent and test prompts. The following tree also shows the experiment outputs you will create during this lab; `experiments/` and its CSV files are not included in a fresh clone.
+
+The batch test script creates each experiment directory and `agent-responses.json` after the tests finish. You create each `evaluation.csv` yourself and score the captured responses.
 
 ```text
 mslearn-genaiops/
@@ -276,7 +278,14 @@ The baseline provides:
 
 Create your baseline evaluation scores.
 
-1. Check if it created or create `experiments/baseline/evaluation.csv`:
+1. Create and open your baseline scoring file:
+
+    ```powershell
+    New-Item -ItemType File -Path experiments/baseline/evaluation.csv
+    code experiments/baseline/evaluation.csv
+    ```
+
+1. Add the following CSV header and replace the example rows with your own response excerpts and scores:
 
     ```csv
     test_prompt,agent_response_excerpt,intent_resolution,relevance,groundedness,comments
@@ -291,9 +300,16 @@ Create your baseline evaluation scores.
 
 You now have a quantified baseline to compare optimizations against.
 
+1. Commit the baseline results before creating experiment branches so each branch inherits the same reference data:
+
+    ```powershell
+    git add experiments/baseline/
+    git commit -m "Record baseline responses and manual evaluation"
+    ```
+
 ## Run optimization experiment 1: Token reduction
 
-Test the optimized-concise prompt (v4) which reduces token usage while maintaining quality.
+Test whether the optimized-concise prompt (v4) reduces token usage while maintaining quality.
 
 ### Create experiment branch
 
@@ -450,7 +466,7 @@ Review the agent responses and create an evaluation CSV with quality scores.
     New-Item experiments/optimized-concise/evaluation.csv
     ```
 
-1. Open the file in VS Code and verify or add the CSV header and scores:
+1. Open the file in VS Code and add the CSV header. The rows below are examples; replace them with your actual response excerpts and scores:
 
     ```csv
     test_prompt,agent_response_excerpt,intent_resolution,relevance,groundedness,comments
@@ -476,7 +492,7 @@ Review the agent responses and create an evaluation CSV with quality scores.
     git tag experiment-1-optimized-concise
     ```
 
-## Run optimization experiment 2: Alternate model comparison
+## Run optimization experiment 2: Alternate model comparison (Optional)
 
 If your region exposes another lower-cost Foundry chat model, test the same optimized prompt (v4) with that alternate model to explore cost vs. quality tradeoffs.
 
@@ -493,7 +509,9 @@ Determine if an alternate lower-cost model available in your region can maintain
     git checkout -b experiment/alternate-model
     ```
 
-1. Modify `src/agents/trail_guide_agent/trail_guide_agent.py` to use a lower-cost model that is actually available in your region.
+1. In your Foundry project, confirm that a second, lower-cost model deployment is available. If necessary, deploy it first using the [model deployment guidance](https://learn.microsoft.com/azure/ai-foundry/how-to/deploy-models-openai). Skip this experiment if you cannot deploy another model.
+
+1. Modify `src/agents/trail_guide_agent/trail_guide_agent.py` to use that deployment's name.
 
     Update the `model=` setting to change the model:
     
@@ -529,13 +547,11 @@ Determine if an alternate lower-cost model available in your region can maintain
 1. Create your evaluation CSV at `experiments/alternate-model/evaluation.csv`:
 
     ```csv
-    test_prompt,agent_response_excerpt,intent_resolution,relevance,groundedness,depth,comments
-    day-hike-gear,"For summer day hikes on moderate terrain...",4,4,4,3,Good coverage but less detailed than GPT-5.1 baseline
-    overnight-camping,"First overnight camping essentials include...",4,4,4,3,Solid advice, slightly less nuanced
-    three-day-backpacking,"October mountain safety priorities...",4,4,4,4,Good safety guidance, concise
-    winter-hiking,"Winter hiking requires additional gear...",4,4,4,3,Clear comparison, adequate detail
-    trail-difficulty,"To assess trail difficulty as a beginner...",4,4,4,4,Practical framework provided
+    test_prompt,agent_response_excerpt,intent_resolution,relevance,groundedness,comments
+    day-hike-gear,"[Actual response excerpt]",4,4,4,[Your assessment]
     ```
+
+    Use the same scoring criteria as the baseline and replace this example with scores for all five responses.
 
 1. Commit experiment results:
 
@@ -545,11 +561,11 @@ Determine if an alternate lower-cost model available in your region can maintain
     git tag experiment-2-alternate-model
     ```
 
-    > **Note**: Keep the model change in trail_guide_agent.py committed on this branch. When you switch back to main, the script will revert to GPT-5.1.
+    > **Note**: Keep the model change in `trail_guide_agent.py` committed on this branch. Switching back to `main` restores the baseline source configuration; it does not change the agent already deployed in Foundry.
 
 ## Compare experiments and decide
 
-After completing baseline and both optimization experiments, use your CSV data to make evidence-based decisions about which variant to promote to production.
+After completing the baseline and prompt optimization experiment, compare their results. Include the alternate model only if you completed that optional experiment.
 
 ### Review all experiment branches
 
@@ -559,27 +575,28 @@ After completing baseline and both optimization experiments, use your CSV data t
     git branch | Select-String "experiment/"
     ```
 
-    You should see:
+    You should see `experiment/optimized-concise` and, if you completed the optional model comparison, `experiment/alternate-model`:
     ```
     experiment/alternate-model
     experiment/optimized-concise
     ```
 
-1. Review the baseline results from `experiments/baseline/` on `main`, then compare them with the results captured on the two experiment branches.
+1. Stay on your last completed experiment branch while comparing files. The optimized-concise branch inherits the committed baseline, and the alternate-model branch inherits both earlier results.
 
 ### Compare results across experiments
 
 Use the CSV files to compare experiments side-by-side.
 
-1. Open all three CSV files for comparison:
+1. Open the baseline and prompt optimization CSV files:
 
     ```powershell
     code experiments/baseline/evaluation.csv
     code experiments/optimized-concise/evaluation.csv
-    code experiments/alternate-model/evaluation.csv
     ```
 
-1. Review the scores across all three experiments to compare quality:
+    If you completed the optional model comparison, also open `experiments/alternate-model/evaluation.csv` on that branch.
+
+1. Review the scores across the completed experiments to compare quality:
 
     Look for patterns in the CSV data:
     - Which experiment has consistently higher scores?
@@ -588,18 +605,15 @@ Use the CSV files to compare experiments side-by-side.
 
 1. Make your decision based on the data:
 
-    **Winner: `optimized-concise` (v4 prompt with GPT-5.1)**
-    
-    Rationale:
-    - Maintains or improves quality across test cases
-    - Significant token reduction (42% fewer tokens)
-    - More predictable availability than lower-cost regional alternatives
-    
-    Alternative consideration: if your region later exposes a lower-cost model with acceptable quality, you can repeat this optional branch-based comparison.
+    Record which configuration you would retain and why. Compare quality scores and the `prompt_tokens`, `completion_tokens`, and `total_tokens` in each response JSON. Calculate token reduction as `(baseline total - experiment total) / baseline total * 100`; token reduction is not necessarily the same as cost reduction when models or input/output prices differ.
+
+    Keeping the baseline is a valid result if the shorter prompt loses important quality or does not reduce usage.
 
 ### Merge winning experiment
 
 Use Git to merge the winning experiment to main.
+
+The commands below illustrate selecting `optimized-concise`. Run them only if your measurements support that choice. If you retain the baseline, do not merge an experiment. If the alternate model wins, use its branch and an appropriate release tag instead.
 
 1. Checkout main branch:
 
@@ -612,12 +626,12 @@ Use Git to merge the winning experiment to main.
     ```powershell
     git merge experiment/optimized-concise -m "Merge optimized-concise prompt experiment
 
-Approved optimization reduces prompt tokens by 42% while maintaining quality.
+Approved optimization based on the recorded quality and token comparison.
 
 - Validated with 5 production test cases
 - Quality criteria met across all test prompts
-- Cost savings: 42% reduction in completion tokens
-- Ready for production deployment
+- Measured token usage recorded in the experiment results
+- Selected for further validation before production deployment
 
 Evaluation results: experiments/optimized-concise/evaluation.csv"
     ```
@@ -649,25 +663,42 @@ Evaluation results: experiments/optimized-concise/evaluation.csv"
 Changes:
 
 - Deployed v4_optimized_concise.txt prompt variant
-- 42% token reduction validated
+- Token usage compared with the baseline
 - Quality maintained across all test scenarios
 
 Migration: Update trail_guide_agent.py to use v4_optimized_concise.txt"
     ```
 
-1. Push changes to GitHub:
+1. Rerun the agent creation script to deploy the selected source configuration, then push the main branch and prompt experiment:
 
     ```powershell
+    python src/agents/trail_guide_agent/trail_guide_agent.py
     git push origin main
     git push origin experiment/optimized-concise
-    git push origin experiment/gpt5mini
     git push --tags
     ```
 
+    If you completed the optional model comparison, also run `git push origin experiment/alternate-model`.
+
     Your experiments are now saved with full history on GitHub, making them easy to review and reference.
+
+## Clean up resources
+
+If you are using a hosted lab environment, follow your lab provider's cleanup instructions. The commands below are for resources you created in your own Azure subscription.
+
+Keep the resources if you are continuing to another lab with the same environment. Otherwise, run these commands from the repository root, replacing `<environment-name>` with your lab environment, and review the resources before confirming deletion:
+
+```powershell
+azd env list
+azd down --environment "<environment-name>" --purge
+```
+
+Purging is irreversible.
+
+> **Troubleshooting**: If cleanup fails because of permissions, follow [Cleanup permission errors](troubleshooting.md#cleanup-permission-errors). If a Foundry account remains soft-deleted, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account).
 
 ## Next steps
 
 - Continue to [Lab 04: Automated Evaluation](04-automated-evaluation.md) to scale your testing with automated evaluators
-- Explore [Lab 05: Monitoring](05-monitoring.md) to track production prompt performance
-- Review [Lab 06: Tracing](06-tracing.md) to debug and optimize agent behavior
+- Explore [Lab 05: Monitoring and tracing](05-monitoring-tracing.md) to track runtime performance
+- Review [Lab 06: Fine-tuning](06-optimize-finetuning.md) to compare further optimization approaches

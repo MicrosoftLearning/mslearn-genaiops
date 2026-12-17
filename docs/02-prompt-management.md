@@ -30,6 +30,8 @@ To complete the tasks in this exercise, you need:
 
 All steps in this lab will be performed using Visual Studio Code and its integrated terminal.
 
+> **Tip**: If you haven't installed these prerequisites yet, see [Lab 00: Prerequisites](00-prerequisites.md) for installation instructions and links.
+
 ### Create repository from template
 
 You'll start by creating your own repository from the template to practice realistic workflows.
@@ -87,7 +89,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
     azd up
     ```
 
-    > **Note**: If `azd up` fails because the default model deployment is unavailable in your region, update the `aiProjectDeploymentsJson` block in `infra/main.bicep` to a compatible model and rerun the command.
+    > **Troubleshooting**: If `azd up` fails, check the inner error. For `FlagMustBeSetForRestore`, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account). For model availability or quota errors, follow [Model deployment or quota errors](troubleshooting.md#model-deployment-or-quota-errors).
 
     When prompted, provide:
     - **Environment name** (e.g., `dev`, `test`) - Used to name all resources
@@ -96,7 +98,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
 
     The command deploys the infrastructure from the `infra/` folder, creating:
     - **Resource Group** - Container for all resources
-    - **Foundry (AI Services)** - The hub with access to models like GPT-5.1
+    - **Foundry (AI Services)** - The resource that hosts your model deployment
     - **Foundry Project** - Your workspace for creating and managing agents
     - **Log Analytics Workspace** - Collects logs and telemetry data
     - **Application Insights** - Monitors agent performance and usage
@@ -104,7 +106,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
 1. Create a `.env` file with the environment variables:
 
     ```powershell
-    azd env get-values > .env
+    azd env get-values | Out-File .env -Encoding utf8
     ```
 
     > ⚠️ **Important – File Encoding**
@@ -125,7 +127,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
     MODEL_NAME="<model_name>"
     ```
 
-    > **Note**: Set `MODEL_NAME` to the deployed model you want to use in your environment. For example, if you kept the template default and it is available in your region, you can use `gpt-5.1`.
+    > **Note**: Set `MODEL_NAME` to the deployment name from `AZURE_OPENAI_DEPLOYMENT_NAMES` in your `.env` file (`gpt-5-mini` with the current template default).
 
 ### Install Python dependencies
 
@@ -135,7 +137,7 @@ With your Azure resources deployed, install the required Python packages to work
 
     ```powershell
     python -m venv .venv
-    .venv/Scripts/Activate.ps1
+    .venv\Scripts\Activate.ps1
     ```
 
 1. Install the required dependencies:
@@ -204,6 +206,8 @@ Start by deploying the first version of the trail guide agent.
     git commit -m "Deploy trail guide agent V1"
     git tag v1
     ```
+
+    If the script already uses the v1 prompt, Git may report nothing to commit. You can still tag the existing commit. Git tags identify source revisions; Foundry assigns agent version numbers independently, so rerunning the script may produce numbers other than 1, 2, and 3. Record the version returned for each prompt.
 
 ### Test agent V1
 
@@ -336,7 +340,7 @@ Examine the prompt files to understand how each version evolved.
    - **V1 → V2**: Added personalization and enhanced guidance
    - **V2 → V3**: Added structured framework and enterprise features
 
-1. In the Microsoft Foundry portal, test each agent version with the same question to observe behavior differences.
+1. In the Microsoft Foundry portal, test each recorded agent version with the same question to observe behavior differences. Select the corresponding version rather than assuming its number matches the prompt filename.
    
    Try this question: *"I'm planning a weekend hiking trip near Seattle. What should I know?"*
    
@@ -345,17 +349,20 @@ Examine the prompt files to understand how each version evolved.
    - **V2**: Adds personalized suggestions based on experience level and preferences
    - **V3**: Includes comprehensive guidance with safety considerations, weather factors, and detailed planning steps
 
-## Clean up
+## Clean up resources
 
-To avoid incurring unnecessary Azure costs, delete the resources you created in this exercise.
+Keep the resources if you are continuing to another lab with the same environment. Otherwise, delete the resources you created in this exercise.
 
-1. In the VS Code terminal, run the following command:
+1. In the VS Code terminal, run the following commands from the repository root, replacing `<environment-name>` with your lab environment:
 
-    ```powershell
-    azd down
-    ```
+```powershell
+azd env list
+azd down --environment "<environment-name>" --purge
+```
 
-1. When prompted, confirm that you want to delete the resources.
+1. Review the resources before confirming deletion. Purging is irreversible.
+
+> **Troubleshooting**: If cleanup fails because of permissions, follow [Cleanup permission errors](troubleshooting.md#cleanup-permission-errors). If a Foundry account remains soft-deleted, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account).
 
 ## Next steps
 

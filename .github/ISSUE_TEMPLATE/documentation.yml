@@ -16,13 +16,13 @@ body:
       description: In which lab did you encounter an issue
       options:
         - All labs
-        - Plan and prepare a GenAIOps solution
-        - Optimize prompts for your generative AI app
-        - Implement orchestration for your generative AI app
-        - Automate evaluations of generative AI applications
-        - Automate the deployment of generative AI applications
-        - Tracing generative AI applications
-        - Monitor your generative AI applications
+        - "Lab 00: Prerequisites for GenAIOps Labs"
+        - "Lab 01: Set up your Microsoft Foundry project"
+        - "Lab 02: Develop prompt and agent versions"
+        - "Lab 03: Design and optimize prompts"
+        - "Lab 04: Automated evaluation with cloud evaluators"
+        - "Lab 05: Monitor and trace your generative AI agent"
+        - "Lab 06: Optimize AI agents with fine-tuning"
     validations:
       required: true
   - type: textarea

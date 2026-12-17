@@ -64,7 +64,10 @@ VERSIONS = ["v1", "v2", "v3"]
 
 def load_prompt(version: str) -> str:
     """Load a prompt version from the prompts directory."""
-    return (PROMPTS_DIR / f"{version}_instructions.txt").read_text().strip()
+    prompt_file = PROMPTS_DIR / f"{version}_instructions.txt"
+    if not prompt_file.exists():
+        prompt_file = PROMPTS_DIR / f"{version}.txt"
+    return prompt_file.read_text().strip()
 
 
 def load_test_prompts() -> dict:

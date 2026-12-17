@@ -92,7 +92,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
     azd up
     ```
 
-    > **Note**: If `azd up` fails because the default model deployment is unavailable in your region, update the `aiProjectDeploymentsJson` block in `infra/main.bicep` to a compatible model and rerun the command.
+    > **Troubleshooting**: If `azd up` fails, check the inner error. For `FlagMustBeSetForRestore`, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account). For model availability or quota errors, follow [Model deployment or quota errors](troubleshooting.md#model-deployment-or-quota-errors).
 
     When prompted, provide:
     - **Environment name** (e.g., `dev`, `test`) - Used to name all resources
@@ -101,7 +101,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
 
     The command deploys the infrastructure from the `infra\` folder, creating:
     - **Resource Group** - Container for all resources
-    - **Foundry (AI Services)** - The hub with access to models like GPT-5.1
+    - **Foundry (AI Services)** - The resource that hosts your model deployment
     - **Foundry Project** - Your workspace for creating and managing agents
     - **Log Analytics Workspace** - Collects logs and telemetry data
     - **Application Insights** - Monitors performance and usage
@@ -109,7 +109,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
 1. Create a `.env` file with the environment variables:
 
     ```powershell
-    azd env get-values > .env
+    azd env get-values | Out-File .env -Encoding utf8
     ```
 
     This creates a `.env` file in your project root with all the provisioned resource information.
@@ -154,7 +154,7 @@ With your Azure resources deployed, install the required Python packages.
     MODEL_NAME="<model_name>"
     ```
 
-    > **Note**: Set `MODEL_NAME` to the deployed model you want to trace in your environment. For example, if you kept the template default and it is available in your region, you can use `gpt-5.1`.
+    > **Note**: Set `MODEL_NAME` to the deployment name from `AZURE_OPENAI_DEPLOYMENT_NAMES` in your `.env` file (`gpt-5-mini` with the current template default).
 
 ## Understand the monitoring script
 
@@ -181,6 +181,8 @@ Before running anything, take a moment to review what `src/tests/run_monitoring.
     ```
 
     The script loads each version's system prompt from `src/agents/trail_guide_agent/prompts/` and runs the same five test prompts from `src/tests/test-prompts/` against it. This gives you a consistent, reproducible comparison.
+
+    These are direct Chat Completions calls using the saved prompt text, not invocations of deployed agent versions. Their custom spans are exported to Application Insights; do not assume they appear in the Foundry agent monitoring dashboard.
 
 ## Run the monitoring script
 
@@ -210,7 +212,7 @@ Before running anything, take a moment to review what `src/tests/run_monitoring.
     python src/tests/check_traces.py
     ```
 
-    You should see one trace per prompt version, with three levels:
+    You should see one trace per prompt version, with three levels. The model name in auto-instrumented spans reflects your deployment:
 
     ```
     trail_guide_v1                            ← root: entire version run
@@ -227,18 +229,29 @@ Before running anything, take a moment to review what `src/tests/run_monitoring.
 
 Now you'll examine the aggregated performance metrics for all three versions.
 
-### Navigate to Azure Monitor from Microsoft Foundry
+### Open Application Insights in the Azure portal
 
-1. In a web browser, open the [Microsoft Foundry portal](https://ai.azure.com) at `https://ai.azure.com` and sign in using your Azure credentials.
-1. Open your Foundry project.
-1. In the navigation pane on the left, select **Monitoring**.
-1. Select **Resource usage** to see a summary of model interactions.
+1. Open the [Azure portal](https://portal.azure.com) and the resource group named by `AZURE_RESOURCE_GROUP` in your `.env` file.
+1. Open the **Application Insights** resource and select **Logs**. If prompted, use KQL mode.
+1. To query the linked Log Analytics workspace and compare the custom spans, run:
+
+    ```kusto
+    AppDependencies
+    | where TimeGenerated > ago(1h)
+    | where isnotempty(Properties["test.name"])
+    | extend PromptVersion = tostring(Properties["prompt.version"]),
+             TotalTokens = tolong(Properties["response.total_tokens"])
+    | summarize Calls = count(), TotalTokens = sum(TotalTokens),
+                AverageDurationMs = avg(DurationMs) by PromptVersion
+    ```
+
+    This query uses the workspace [AppDependencies schema](https://learn.microsoft.com/azure/azure-monitor/reference/tables/appdependencies), as does `check_traces.py`. If the Logs editor uses the Application Insights resource schema instead, open the linked **Log Analytics workspace** and run the query under **Logs** there. Select a time range containing only your latest execution when comparing runs.
 
     > **Note**: If no data appears yet, wait a minute and refresh the page.
 
 ### Review token usage across versions
 
-Focus on the **token usage** metrics and compare the three prompt versions:
+Use the query totals and the per-test attributes from `check_traces.py` to compare the three prompt versions. These token counts are custom span properties, not automatically created Azure Monitor metrics:
 
 - **Total token count**: The combined total of prompt and completion tokens across all calls.
 
@@ -252,7 +265,7 @@ Focus on the **token usage** metrics and compare the three prompt versions:
 
     > If v3 produces significantly more completion tokens than v1, the model is generating more verbose responses — which increases both cost and latency.
 
-- **Total requests**: The total number of model calls. You should see 15 requests — five test prompts across three versions.
+- **Total calls**: A single complete run makes 15 model calls — five test prompts across three versions. Additional runs in the query window increase this count.
 
 ### Compare the individual interactions
 
@@ -263,7 +276,7 @@ Use the output of `python src/tests/check_traces.py` to compare prompt versions.
     - **Total tokens** (and prompt vs completion breakdown)
 1. Use the nested structure to understand the chain:
     - The `v{n}_{test-name}` span is where you attach per-test token and duration attributes.
-    - The `chat gpt-5.1` span is the instrumented model call.
+    - The `chat <deployment-name>` span is the instrumented model call.
 
     - Which version produces the most consistent response lengths?
     - Which version shows the highest duration?
@@ -297,7 +310,7 @@ The `check_traces.py` output gives you the full span tree for each version run �
 
     - Are completion tokens higher in v3?
     - Is the duration longer?
-    - Compare the `chat gpt-5.1` child span durations under each test span.
+    - Compare the auto-instrumented chat span durations under each test span.
 
 1. Repeat the comparison for at least two other test prompts. Document your observations:
 
@@ -308,15 +321,15 @@ The `check_traces.py` output gives you the full span tree for each version run �
 
 If you have extra time, set up an alert to notify you when token usage exceeds a threshold. This is an exercise designed to challenge you, which means instructions are intentionally less detailed.
 
-- In Azure Monitor, create a **new alert rule** for your Microsoft Foundry project.
-- Choose a metric such as **Total token count** and define a threshold that would be exceeded if you ran the script again (based on what you observed above).
+- In Azure Monitor, create a **log search alert rule** scoped to the Log Analytics workspace.
+- Adapt the query above to total token usage over your chosen time window, and define a threshold based on what you observed. The custom token properties are not a built-in **Total token count** metric.
 - Create a **new action group** to define how you'll be notified.
 
 Alerts help you proactively catch unexpected spikes in usage before they translate into budget overruns.
 
 ## (OPTIONAL) Add a fourth prompt version
 
-If you completed [Lab 03: Design and optimize prompts](03-design-optimize-prompts.md), you already evaluated `v4_optimized_concise` and found it reduced token usage significantly. Now verify that at runtime:
+If you completed [Lab 03: Design and optimize prompts](03-design-optimize-prompts.md), compare your `v4_optimized_concise` results with runtime measurements:
 
 1. Open `src/tests/run_monitoring.py` and update the `VERSIONS` list:
 
@@ -335,6 +348,21 @@ If you completed [Lab 03: Design and optimize prompts](03-design-optimize-prompt
     - Does the token reduction you measured in evaluation hold up at runtime?
     - Is there a latency improvement as well?
     - Does the quality of responses in the spans appear comparable?
+
+## Clean up resources
+
+If you are using a hosted lab environment, follow your lab provider's cleanup instructions. The commands below are for resources you created in your own Azure subscription.
+
+Keep the resources if you are continuing to another lab with the same environment. Otherwise, run these commands from the repository root, replacing `<environment-name>` with your lab environment, and review the resources before confirming deletion:
+
+```powershell
+azd env list
+azd down --environment "<environment-name>" --purge
+```
+
+Purging is irreversible. Remove any optional alert rules and action groups you created outside the lab resource group if they are no longer needed.
+
+> **Troubleshooting**: If cleanup fails because of permissions, follow [Cleanup permission errors](troubleshooting.md#cleanup-permission-errors). If a Foundry account remains soft-deleted, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account).
 
 ## Where to find other labs
 

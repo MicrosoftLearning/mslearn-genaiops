@@ -10,6 +10,8 @@ lab:
 
 This exercise takes approximately **40 minutes**.
 
+Allow additional waiting time for cloud evaluations. The local run, manual workflow run, and pull request workflow run each submit a separate evaluation, which can take 15-60+ minutes.
+
 > **Note**: This lab assumes a pre-configured lab environment with Visual Studio Code, Azure CLI, and Python already installed.
 
 ## Introduction
@@ -58,43 +60,9 @@ After creating your repository, clone it to your local machine.
 1. Select a location on your local machine to clone the repository.
 1. When prompted, select **Open** to open the cloned repository in VS Code.
 
-### Install the required azd extension
-
-`azure.yaml` in this template declares a required azd extension, and `azd up` fails on a machine that does not have it installed.
-
-1. List the extensions you already have, and install the one this template needs:
-
-    ```powershell
-    azd extension list --installed
-    azd extension install azure.ai.agents
-    ```
-
-### Check model availability in your region
-
-The template deploys `gpt-5-mini` on the `GlobalStandard` SKU. Model and SKU availability varies by region, so confirm your choice exists before provisioning.
-
-1. Sign in and list the models offered in your region:
-
-    ```powershell
-    az login
-    az cognitiveservices model list -l swedencentral --query "[?contains(model.name,'gpt-5')].{name:model.name, ver:model.version, sku:model.skus[0].name}" -o table
-    ```
-
-    Note the `sku` column. A model shown only as `Standard` cannot be deployed as `GlobalStandard`.
-
-1. Confirm you have quota for the model you intend to use:
-
-    ```powershell
-    az cognitiveservices usage list -l swedencentral --query "[?contains(name.value,'GlobalStandard') && contains(name.value,'5-mini')].{name:name.value,used:currentValue,limit:limit}" -o table
-    ```
-
-1. If your chosen model is unavailable in the region, edit the `aiProjectDeploymentsJson` block in `infra/main.bicep` before continuing.
-
-    Whichever model you deploy becomes your judge model. Use that same name for `MODEL_NAME` later in this exercise.
-
 ### Deploy Microsoft Foundry resources
 
-Now you'll use the Azure Developer CLI to deploy all required Azure resources.
+Now you'll use the Azure Developer CLI to deploy all required Azure resources from the Bicep templates. Evaluation runs through the Python SDK; no Foundry azd extension is required.
 
 1. In Visual Studio Code, open a terminal by selecting **Terminal** > **New Terminal** from the menu.
 
@@ -127,7 +95,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
     azd up
     ```
 
-    > **Note**: If `azd up` fails because the model deployment is unavailable in your region, revisit **Check model availability in your region** above, update the `aiProjectDeploymentsJson` block in `infra/main.bicep`, and rerun the command.
+    > **Troubleshooting**: If `azd up` fails, check the inner error. For `FlagMustBeSetForRestore`, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account). For model availability or quota errors, follow [Model deployment or quota errors](troubleshooting.md#model-deployment-or-quota-errors).
 
     > **Tip**: To provision without the interactive prompts, create the environment first:
     > ```powershell
@@ -142,11 +110,12 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
 
     The command deploys the infrastructure from the `infra\` folder, creating:
     - **Resource Group** - Container for all resources
-    - **Foundry (AI Services)** - The hub with access to models such as GPT-5.1
+    - **Foundry (AI Services)** - The resource that hosts your judge model deployment
     - **Foundry Project** - Your workspace for creating and managing prompts
     - **Log Analytics Workspace** - Collects logs and telemetry data
     - **Application Insights** - Monitors performance and usage
-    - **Container Registry** - Created because `enableHostedAgents` defaults to `true`. This exercise does not use hosted agents; set `ENABLE_HOSTED_AGENTS=false` in your azd environment to skip it and the capability host step it provisions.
+
+    This exercise does not use container-hosted agents. The template disables their container registry and capability host by default.
 
 1. Create a `.env` file with the environment variables:
 
@@ -154,18 +123,7 @@ Now you'll use the Azure Developer CLI to deploy all required Azure resources.
     azd env get-values | Out-File .env -Encoding utf8
     ```
 
-    > ⚠️ **Important – File Encoding**
-    >
-    > `Out-File -Encoding utf8` is used instead of `> .env` because the redirect writes **UTF-16 LE** in Windows PowerShell 5.1, which causes the variables to be read incorrectly.
-    >
-    > If you used the redirect, make sure the `.env` file is saved using **UTF-8** encoding.
-    >
-    > In editors like **VS Code**, check the encoding indicator in the bottom-right corner.  
-    > If it shows **UTF-16 LE** (or any encoding other than UTF-8), click it, choose **Save with Encoding**, and select **UTF-8**.
-    >
-    > Using the wrong encoding may cause environment variables to be read incorrectly.
-
-    This creates a `.env` file in your project root with all the provisioned resource information.
+    This creates a UTF-8 `.env` file in your project root with all the provisioned resource information.
 
 ### Install Python dependencies
 
@@ -176,14 +134,6 @@ With your Azure resources deployed, install the required Python packages.
     ```powershell
     python -m venv .venv
     .venv\Scripts\Activate.ps1
-    ```
-
-1. Add the virtual environment to `.gitignore`.
-
-    The repository's `.gitignore` already covers `.env` and `.azure/`, but not `.venv/`, so a later `git add .` would commit the whole virtual environment:
-
-    ```powershell
-    Add-Content .gitignore "`n# Local Python environment`n.venv/`n__pycache__/"
     ```
 
 1. Install the required dependencies:
@@ -208,37 +158,23 @@ With your Azure resources deployed, install the required Python packages.
 
     > **Note**: Set `MODEL_NAME` to the model deployment you created during provisioning.
 
-1. On Windows, set the console encoding for this terminal session:
-
-    ```powershell
-    $env:PYTHONIOENCODING = "utf-8"
-    ```
-
-    `evaluate_agent.py` prints a `✓` character in its progress output. Python on Windows encodes stdout using the system code page (cp1252) and the script stops partway through with:
-
-    ```
-    Error: 'charmap' codec can't encode character '✓' in position 2: character maps to <undefined>
-    ```
-
-    The failure happens after the dataset upload, so it can look like an upload or permissions problem when it is purely an encoding one.
-
 ## Understand the evaluation workflow
 
 Cloud evaluation follows a structured workflow:
 
 ```text
 1. Prepare Dataset
-          ↓
+          |
 2. Define Evaluation Criteria (Evaluators)
-          ↓
+          |
 3. Create Evaluation Definition
-          ↓
+          |
 4. Run Evaluation against Dataset
-          ↓
+          |
 5. Poll for Completion
-          ↓
+          |
 6. Retrieve & Interpret Results
-          ↓
+          |
 7. Analyze and Document Findings
 ```
 
@@ -250,6 +186,8 @@ The repository includes `data/trail_guide_evaluation_dataset.jsonl` with 89 pre-
 - `response`: Agent-generated answer
 - `ground_truth`: Reference answer for accuracy comparison
 
+This is an evaluation of **saved responses**, following the [SDK dataset evaluation workflow](https://learn.microsoft.com/azure/foundry/observability/how-to/cloud-evaluation-datasets). The script does not invoke your deployed Trail Guide Agent. `MODEL_NAME` selects the judge model, not the model that generated the saved responses. To assess a changed prompt or agent, first generate updated responses and register them under a new dataset version.
+
 ### Evaluators
 
 You'll use Microsoft Foundry's built-in quality evaluators:
@@ -260,7 +198,7 @@ You'll use Microsoft Foundry's built-in quality evaluators:
 | **Relevance** | Response addresses query | 1-5 score | Validate query-response alignment |
 | **Groundedness** | Factual accuracy | 1-5 score | Ensure reliable information |
 
-All evaluators use the configured judge model as an LLM judge and return. The examples below use GPT-5.1:
+All evaluators use the configured judge model as an LLM judge and return the following results. Example output below uses GPT-5.1; your deployment and scores may differ:
 
 - **Score**: 1-5 scale (5 = excellent)
 - **Label**: Pass/Fail based on threshold (default: 3)
@@ -340,7 +278,7 @@ Execute the complete evaluation pipeline with one command.
     Dataset: trail_guide_evaluation_dataset.jsonl
     Uploading...
 
-    ✓ Dataset uploaded successfully
+    [OK] Dataset uploaded successfully
       Dataset ID: file-abc123xyz
 
     ================================================================================
@@ -353,14 +291,14 @@ Execute the complete evaluation pipeline with one command.
 
     Creating evaluation...
 
-    ✓ Evaluation definition created
+    [OK] Evaluation definition created
       Evaluation ID: eval-def456uvw
 
     ================================================================================
     Step 3: Running cloud evaluation
     ================================================================================
 
-    ✓ Evaluation run started
+    [OK] Evaluation run started
       Run ID: run-ghi789rst
       Status: running
 
@@ -371,7 +309,7 @@ Execute the complete evaluation pipeline with one command.
     ================================================================================
       [487s] Status: running
 
-    ✓ Evaluation completed successfully
+    [OK] Evaluation completed successfully
       Total time: 512 seconds
 
     ================================================================================
@@ -403,14 +341,9 @@ Execute the complete evaluation pipeline with one command.
 
     > **Note**: Evaluation runtime varies based on dataset size, model capacity, regional demand, and quota. For 89 items, 15-60+ minutes is not unusual, and constrained environments can take longer. If the script remains in `polling for completion` without an error, the cloud evaluation is usually still running.
 
-    > **Tip**: For an initial smoke test, evaluate a smaller dataset first so you can validate authentication, dataset upload, evaluator setup, and scoring in about two minutes instead of waiting for the full 89-item run:
-    > ```powershell
-    > $rows = Get-Content data/trail_guide_evaluation_dataset.jsonl -Head 5
-    > Set-Content data/trail_guide_evaluation_dataset.jsonl -Value $rows -Encoding utf8
-    > ```
-    > Restore the full dataset with `git restore data/trail_guide_evaluation_dataset.jsonl`. The script uploads the dataset as version `1` and Foundry refuses to reuse a name and version with different contents, so bump `dataset_version` in the script when you switch back to the full set.
+    > **Tip**: For an initial smoke test, create a separate UTF-8 JSONL file containing five complete records. In `src/evaluators/evaluate_agent.py`, point `dataset_path` to this file and choose a distinct `dataset_name`, such as `trail-guide-smoke-test`. Keep the original dataset unchanged and restore the script's full-dataset settings afterward. Whenever dataset contents change, use a new `dataset_version`; otherwise, the script can reuse the previously uploaded data. Smoke-test runtime also depends on capacity and quota.
 
-    > **Note**: If this first run fails during dataset upload with `('Connection aborted.', ConnectionResetError(10054, ...))`, the role assignment from `azd up` has not finished propagating. Wait a minute and run the script again.
+    > **Note**: If the first upload fails immediately after `azd up`, allow time for role assignments to propagate and retry. A `ConnectionResetError(10054)` can also indicate a network or proxy problem; it does not by itself identify a permissions issue.
 
 1. **Commit the results file**
 
@@ -432,6 +365,8 @@ Execute the complete evaluation pipeline with one command.
 ### Automate with GitHub Actions
 
 The evaluation script integrates with GitHub Actions to automatically run evaluations on pull requests that modify agent code, and post results as a PR comment.
+
+This demonstrates automating the saved-response evaluation. An agent-code change triggers the workflow but does not regenerate the dataset. The workflow reports quality scores; it does not reject a change solely because a score is below the reporting threshold.
 
 1. **Uncomment the PR trigger in the workflow**
 
@@ -459,7 +394,7 @@ The evaluation script integrates with GitHub Actions to automatically run evalua
       workflow_dispatch:
     ```
 
-    Save the file and commit this workflow change before creating the test pull request. If you skip this step, the workflow will not start automatically for PRs.
+    Save the file, commit it, and push the workflow change to `main` before testing. Manual dispatch requires the workflow to be present on the default branch.
 
 1. **Configure Azure authentication**
 
@@ -477,35 +412,31 @@ The evaluation script integrates with GitHub Actions to automatically run evalua
     az ad sp create-for-rbac --name "github-agent-evaluator" --create-password false
     ```
 
-    Save the `appId` and `tenant` values from the output. The workflow below uses OIDC federated credentials. The `--create-password false` is included as your Entra ID tenant might have applied basline security mode defaults, specifically `Block new password credentials in apps` which would throw a policy error.
+    > **Troubleshooting**: If creation reports an existing application and fails with insufficient privileges, follow [Entra application creation errors](troubleshooting.md#entra-application-creation-errors). Do not modify a shared application.
+
+    Save the `appId` and `tenant` values from the output. The workflow uses OIDC federated credentials, so no client password is needed.
 
     > **Note**: On current Azure CLI versions this command creates the app and service principal **without any role assignment**, so the role assignment below is required rather than additive.
 
-    Assign the **Foundry User** role so the service principal can call the Foundry project API:
+    Retrieve the service principal's object ID and assign the **Foundry User** role so it can call the Foundry project API. Use the `appId` from the preceding command:
 
     ```powershell
+    $objectId = az ad sp show --id "<appId>" --query id -o tsv
     az role assignment create `
-      --assignee "<appId>" `
+      --assignee-object-id $objectId `
+      --assignee-principal-type ServicePrincipal `
       --role "Foundry User" `
       --scope "/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.CognitiveServices/accounts/<ai-account-name>"
     ```
 
     > **Note**: Use the `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, and `AZURE_AI_ACCOUNT_NAME` values from your `.env` file to fill in the scope. If your workflow later fails during dataset upload with a permission error, verify the role assignment at this Cognitive Services account scope.
 
-    > **Tip**: Run this in **PowerShell**, not Git Bash. Git Bash rewrites the leading `/subscriptions/...` scope into a Windows path, and the command fails with `MissingSubscription`. If the directory lookup for `--assignee` also fails, pass the object ID instead:
-    > ```powershell
-    > $objectId = az ad sp show --id "<appId>" --query id -o tsv
-    > az role assignment create `
-    >   --assignee-object-id $objectId `
-    >   --assignee-principal-type ServicePrincipal `
-    >   --role "Foundry User" `
-    >   --scope "/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.CognitiveServices/accounts/<ai-account-name>"
-    > ```
+    > **Note**: Run these commands in PowerShell, not Git Bash, which can rewrite the scope as a Windows path. Confirm the object-ID lookup succeeds before assigning the role. If your lab account cannot read the service principal or assign roles, ask the lab administrator to complete this authentication setup.
 
     Verify the assignment before continuing:
 
     ```powershell
-    az role assignment list --all --assignee "<appId>" --query "[].{role:roleDefinitionName,scope:scope}" -o table
+    az role assignment list --all --assignee $objectId --query "[].{role:roleDefinitionName,scope:scope}" -o table
     ```
 
     Create two federated credentials so the workflow can authenticate via OIDC for both manual runs and pull requests. GitHub sends a different token subject for each trigger type, so one credential is required per subject.
@@ -635,7 +566,7 @@ The evaluation script integrates with GitHub Actions to automatically run evalua
 
     Once the workflow completes, a comment is posted to your PR with:
     - Evaluation scores and pass rates for each criterion
-    - Full log output in a collapsible section
+    - Evaluation summary in a collapsible section (full execution logs remain in Actions)
     - Link to detailed results in the Microsoft Foundry portal
 
 ### Review results in Azure portal
@@ -670,7 +601,7 @@ Document your findings and create an analysis report.
     New-Item -ItemType File -Path experiments/automated/evaluation_analysis.md
     ```
 
-1. Add your evaluation analysis:
+1. Add your evaluation analysis. The numbers and conclusions below are illustrative: replace them with your actual item count, judge deployment, runtime, scores, and findings.
 
     ```markdown
     # Cloud Evaluation Analysis: Trail Guide Agent
@@ -678,8 +609,8 @@ Document your findings and create an analysis report.
     ## Evaluation Summary
     
     Evaluated: 89 test cases  
-    Time: ~10 minutes  
-    Scoring: GPT-5.1 as an LLM judge (1-5 scale)
+    Time: [Your measured runtime]
+    Scoring: [Your judge deployment] as an LLM judge (1-5 scale)
     
     | Evaluator | Average Score | Pass Rate | Assessment |
     |-----------|---------------|-----------|------------|
@@ -715,7 +646,7 @@ Document your findings and create an analysis report.
     
     - **Scales** to hundreds/thousands of items efficiently
     - **Consistent** scoring criteria across all evaluations
-    - **Fast** turnaround (10 minutes for 89 items)
+    - **Asynchronous** execution (runtime depends on model capacity and quota)
     - **Repeatable** and trackable over time
     - **CI/CD ready** for integration into deployment pipelines
     - **Detailed reasoning** provided for each score
@@ -732,9 +663,9 @@ Document your findings and create an analysis report.
     
     ## Next Steps
     
-    1. Use automated evaluation as primary quality gate for agent changes
+    1. Generate fresh responses before evaluating agent changes
     2. Set up automated evaluation in CI/CD pipeline
-    3. Establish alerting thresholds (e.g., intent_resolution < 4.0 fails deployment)
+    3. Define and implement a quality gate before using scores to block deployments
     4. Schedule regular evaluations to track quality over time
     5. Investigate and address patterns in failed evaluations
     ```
@@ -754,9 +685,9 @@ Explore how different evaluator configurations affect scoring and identify optim
 
 ### Experiment with threshold adjustments
 
-1. Modify `src/evaluators/evaluate_agent.py` to test different pass/fail thresholds.
+1. In `retrieve_and_display_results` in `src/evaluators/evaluate_agent.py`, locate the `v >= 3` calculation. Change the reporting cutoff and matching summary labels together. This changes the locally calculated pass rates, not the evaluator's scores or portal labels.
 
-1. Rerun evaluation with stricter thresholds (e.g., 4.0 instead of 3.0).
+1. Compare reporting at stricter cutoffs (e.g., 4.0 instead of 3.0). If you rerun evaluation, allow for variation in LLM-judge scores.
 
 1. Document impact on pass rates and false positive/negative tradeoffs.
 
@@ -770,13 +701,13 @@ Create `experiments/automated/threshold_analysis.md` with:
 
 ### Investigation goal
 
-Compare evaluation results between GPT-5.1 and another lower-cost regional model, if one is available in your environment, to understand quality-cost tradeoffs for your specific use case.
+Compare saved responses from your baseline model and another lower-cost regional model, if one is available in your environment, to understand quality-cost tradeoffs for your specific use case.
 
 ### Run evaluation on responses from an alternate regional model
 
 1. Generate 89 responses from a lower-cost model that is available in your region for the same queries.
 
-1. Run cloud evaluation on both sets.
+1. Run cloud evaluation on both sets using the same judge deployment and criteria. Point `dataset_path` to the appropriate JSONL file and give each response set a distinct dataset name or version so an existing upload is not reused.
 
 1. Compare quality scores to quantify the quality-cost tradeoff.
 
@@ -788,29 +719,34 @@ Create `experiments/automated/model_comparison.md` with:
 
 ## Clean up resources
 
-The resources you provisioned continue to bill after the exercise ends. When you're finished, delete them.
+If you are using a hosted lab environment, follow your lab provider's cleanup instructions. The commands below are for resources you created in your own Azure subscription.
 
-1. Remove everything the template created:
+Keep the resources if you are continuing to another lab with the same environment. Otherwise, run these commands from the repository root, replacing `<environment-name>` with your lab environment, and review the resources before confirming deletion:
 
-    ```powershell
-    azd down --purge --force
-    ```
+```powershell
+azd env list
+azd down --environment "<environment-name>" --purge
+```
 
-    `--purge` matters for the Foundry (AI Services) account: without it the account is soft-deleted and its name remains reserved.
+Purging is irreversible. `--purge` allows supported soft-deleted resources, including the Foundry account, to be permanently removed so their names can be reused.
 
-1. Remove the service principal if you created one for GitHub Actions:
+If you created an app registration solely for this lab's GitHub Actions workflow and no longer need it, inspect it using the `appId` recorded during setup:
 
-    ```powershell
-    az ad sp delete --id "<appId>"
-    ```
+```powershell
+az ad app show --id "<appId>" --query "{Name:displayName,AppId:appId,ObjectId:id}" -o table
+```
+
+Confirm it is your test application, then delete it:
+
+```powershell
+az ad app delete --id "<appId>"
+```
+
+`azd down` does not remove Entra app registrations. [Deleting the app registration](https://learn.microsoft.com/entra/identity-platform/howto-remove-app) also deletes its home-tenant service principal. Do not delete a shared or pre-existing application. Disable the test workflow and remove its Azure secrets and variables from your GitHub repository if they are no longer needed.
+
+> **Troubleshooting**: If cleanup fails because of permissions, follow [Cleanup permission errors](troubleshooting.md#cleanup-permission-errors). If a Foundry account remains soft-deleted, follow [Soft-deleted Foundry account](troubleshooting.md#soft-deleted-foundry-account).
 
 ## Troubleshooting
-
-### Script stops with a `charmap` codec error
-
-**Symptom**: `Error: 'charmap' codec can't encode character '✓' in position 2: character maps to <undefined>`.
-
-**Resolution**: Set `$env:PYTHONIOENCODING = "utf-8"` before running the script. This is an encoding failure in the progress output on Windows, not an Azure error.
 
 ### Evaluation completes but reports "No scores returned"
 
@@ -824,13 +760,13 @@ The resources you provisioned continue to bill after the exercise ends. When you
 
 **Resolution**:
 - Run the command in **PowerShell**. Git Bash rewrites the leading `/subscriptions/...` scope into a Windows path
-- If the directory lookup for `--assignee` fails, use `--assignee-object-id` together with `--assignee-principal-type ServicePrincipal`
+- Confirm the scope matches the Foundry account in `.env`, and use the service principal object ID with `--assignee-object-id` and `--assignee-principal-type ServicePrincipal` as shown in the authentication setup
 
 ### Push to your own repository is rejected
 
 **Symptom**: `remote unpack failed: index-pack failed` when pushing.
 
-**Resolution**: The clone is shallow. Run `git fetch --unshallow`, then push again.
+**Resolution**: Check the preceding Git error for the cause. Run `git rev-parse --is-shallow-repository`; if it returns `true`, run `git fetch --unshallow` and retry. Otherwise, check connectivity and confirm that `origin` points to your own repository.
 
 ### Evaluation taking longer than expected
 
@@ -849,7 +785,7 @@ The resources you provisioned continue to bill after the exercise ends. When you
 
 **Resolution**:
 - Run `az login` to refresh Azure credentials
-- Verify the service principal has the **Foundry User** role at the CognitiveServices account scope — this role has `Microsoft.CognitiveServices/*` wildcard data actions required for `AIServices/agents/write`. `Foundry Developer` alone is **not sufficient**
+- Verify the service principal has the **Foundry User** role at the CognitiveServices account scope, as assigned above. A management-plane role alone does not establish access to the dataset and evaluation APIs
 - Check `AZURE_AI_PROJECT_ENDPOINT` in `.env` file is correct and includes `/api/projects/<project>`
 - If the first run happens immediately after `azd up`, wait 1-2 minutes and retry once so the role assignment can propagate
 
@@ -859,8 +795,14 @@ The resources you provisioned continue to bill after the exercise ends. When you
 
 **Resolution**:
 - Run `az account show --query "{subscription:id, tenant:tenantId}" -o table` and confirm the tenant matches the subscription that contains your Foundry resources
-- If the app or service principal was created in the wrong tenant, recreate it in the correct tenant and update `AZURE_TENANT_ID` in GitHub Secrets
-- Recreate any federated credentials on the app registration after recreating the app or service principal
+- If the app or service principal was created in the wrong tenant, recreate it in the correct tenant, then repeat the role assignment and federated credential steps above. In a hosted lab, ask your provider to perform steps your account is not permitted to complete
+- Update `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` in GitHub Secrets to match the new application. Update `AZURE_SUBSCRIPTION_ID` if you also changed subscriptions
+
+### OIDC client assertion expires (`AADSTS700024`)
+
+**Symptom**: A long-running workflow fails while acquiring a token with `Client assertion is not within its valid time range`.
+
+**Resolution**: This concerns the assertion used for sign-in, not evaluation quality. Obtain a fresh OIDC sign-in before retrying authenticated operations. If an evaluation was already submitted, inspect that run in Foundry before starting another. Increasing an Entra access-token lifetime does not extend an assertion issued by GitHub; see [configurable token lifetimes](https://learn.microsoft.com/entra/identity-platform/configurable-token-lifetimes) for what those policies control.
 
 ### OIDC login fails on PR workflows (`AADSTS700213`)
 

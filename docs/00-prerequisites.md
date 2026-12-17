@@ -67,6 +67,8 @@ Git is required for version control and working with GitHub repositories.
   ```
 - **Git documentation**: [Git Handbook](https://guides.github.com/introduction/git-handbook/)
 
+When cloning or pushing for the first time, complete GitHub's browser sign-in if prompted. Each lab starts from your own copy of the template repository, so push to that repository rather than to `MicrosoftLearning/mslearn-genaiops`. In later labs, a branch keeps an experiment separate from `main`, and a pull request proposes merging it back.
+
 ### Azure CLI
 
 The Azure Command-Line Interface (CLI) is used to authenticate and interact with Azure services.
@@ -109,6 +111,14 @@ The Azure Developer CLI is used to provision Azure infrastructure and manage dep
   ```bash
   curl -fsSL https://aka.ms/install-azd.sh | bash
   ```
+
+The core labs run `azd up` from the repository root using azd's built-in Bicep provider. Agent creation and evaluation use the Python SDK, so this workflow does not require the `azure.ai.agents` azd extension. Separate templates used in optional exercises may require extensions; see [Install the Azure Developer CLI Foundry extensions](https://learn.microsoft.com/azure/foundry/agents/how-to/install-cli-foundry-extensions) for their current CLI requirements.
+
+The labs create prompt agents through the Python SDK, not container-hosted agents. `ENABLE_HOSTED_AGENTS` defaults to `false` to avoid provisioning an unused container registry and hosted-agent capability host. If you reuse an azd environment that has this option enabled, run `azd env set ENABLE_HOSTED_AGENTS false` before provisioning.
+
+### Terminal conventions
+
+The hands-on lab commands use PowerShell. On macOS or Linux, use PowerShell or adapt the commands to your shell; for example, activate the Python environment with `source .venv/bin/activate` in Bash instead of `.venv\Scripts\Activate.ps1`.
 
 ## Verification checklist
 
@@ -181,7 +191,7 @@ Both commands will open a browser window for authentication. Sign in with your A
 
 Some Microsoft Foundry services have regional availability constraints:
 
-- **Recommended regions for these labs**: Sweden Central, East US, West Europe
+- **Suggested regions supported by the template**: Sweden Central, East US, East US 2. Check model and SKU availability and quota before provisioning; a supported template region does not guarantee model capacity.
 - **Check model availability**: [Model availability by region](https://learn.microsoft.com/azure/ai-services/openai/concepts/models#model-summary-table-and-region-availability)
 - **Quota limits**: If you encounter quota issues, try deploying in a different region
 
